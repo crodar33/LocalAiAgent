@@ -1,10 +1,12 @@
 package com.crodar.localaiagent.settings;
 
+import dev.langchain4j.model.catalog.ModelDescription;
 import java.util.Iterator;
 import java.util.UUID;
 import javax.swing.table.DefaultTableModel;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
+import dev.langchain4j.model.openai.OpenAiModelCatalog;
 
 /**
  *
@@ -84,15 +86,20 @@ public class ProviderOpenAi extends javax.swing.JPanel {
 
         jModelsList.setModel(new javax.swing.table.DefaultTableModel(
             new Object [][] {
-                {null, null, null},
-                {null, null, null},
-                {null, null, null},
-                {null, null, null}
+
             },
             new String [] {
                 "Name", "Quants", "Price"
             }
-        ));
+        ) {
+            boolean[] canEdit = new boolean [] {
+                false, false, true
+            };
+
+            public boolean isCellEditable(int rowIndex, int columnIndex) {
+                return canEdit [columnIndex];
+            }
+        });
         jScrollPane1.setViewportView(jModelsList);
 
         org.openide.awt.Mnemonics.setLocalizedText(jButton1, org.openide.util.NbBundle.getMessage(ProviderOpenAi.class, "ProviderOpenAi.jButton1.text")); // NOI18N
@@ -154,6 +161,21 @@ public class ProviderOpenAi extends javax.swing.JPanel {
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
         System.out.println("Import models click");
+        DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
+        tableModel.setRowCount(0);
+
+        OpenAiModelCatalog model = OpenAiModelCatalog.builder()
+                .baseUrl(jConnectionUrl.getText())
+                .apiKey(jApiKey.getText())
+                .build();
+        Iterator<ModelDescription> it;
+        int i = 0;
+        for (it = model.listModels().iterator(); it.hasNext(); i++) {
+            ModelDescription modelDescription = it.next();
+            Object[] newRow = {modelDescription.displayName(), 0, 0};
+            tableModel.addRow(newRow);
+        }
+
     }//GEN-LAST:event_jButton1ActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables

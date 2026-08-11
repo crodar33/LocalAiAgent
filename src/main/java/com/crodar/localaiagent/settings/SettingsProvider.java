@@ -1,7 +1,11 @@
 package com.crodar.localaiagent.settings;
 
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 import org.json.simple.JSONAware;
 import org.json.simple.JSONArray;
+import org.json.simple.JSONObject;
 import org.openide.util.NbPreferences;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
@@ -13,13 +17,16 @@ import org.openide.util.Exceptions;
  */
 public final class SettingsProvider {
 
-    private static final String SETTING_KEY_ALL = "LocalAIAgent_settings";
+    private static final String SETTING_KEY_ALL = "LocalAIAgent_providers_settings";
+    public static final String[] KNOWN_PROVIDERS = {"Llama.cpp", "OpenAi", "DeepSeek"};
+    private static final String SETTING_LKEY = "LocalAIAgent_Initial_Prompt";
+    private static final String SETTING_DEFAULT_MODEL = "LocalAIAgent_default_model";
 
-    public static void saveSettings(JSONAware jsonSettings) {
+    public static void saveProvidersSettings(JSONAware jsonSettings) {
         NbPreferences.forModule(SettingsProvider.class).put(SETTING_KEY_ALL, jsonSettings.toJSONString());
     }
 
-    public static JSONAware getSettings() {
+    public static JSONAware getProvidersSettings() {
         try {
             JSONParser parser = new JSONParser();
             return (JSONAware) parser.parse(NbPreferences.forModule(SettingsProvider.class).get(SETTING_KEY_ALL, "[]"));
@@ -27,5 +34,39 @@ public final class SettingsProvider {
             Exceptions.printStackTrace(ex);
         }
         return new JSONArray();
+    }
+
+    public static List<AIModelLinck> getFlatModelsList() {
+        var resultList = new ArrayList<AIModelLinck>();
+        try {
+            var allProvidersSettings = (JSONArray) getProvidersSettings();
+            for (Iterator providerIterator = allProvidersSettings.iterator(); providerIterator.hasNext();) {
+                var settingRow = (JSONObject) providerIterator.next();
+                var models = (JSONArray) settingRow.get("models");
+                for (Iterator it = models.iterator(); it.hasNext();) {
+                    JSONObject modelRow = (JSONObject) it.next();
+                    resultList.add(new AIModelLinck(settingRow, (String) modelRow.get("name")));
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Can't parse system settings");
+        }
+        return resultList;
+    }
+
+    public static void saveBasePromt(String promtText) {
+        NbPreferences.forModule(SettingsProvider.class).put(SETTING_LKEY, promtText);
+    }
+
+    public static void saveDefaultModel(AIModelLinck model) {
+        NbPreferences.forModule(SettingsProvider.class).put(SETTING_DEFAULT_MODEL, model.toString());
+    }
+
+    public static String getDefaultModelName() {
+        return NbPreferences.forModule(SettingsProvider.class).get(SETTING_DEFAULT_MODEL, "");
+    }
+
+    public static String getBasePromt() {
+        return NbPreferences.forModule(SettingsProvider.class).get(SETTING_LKEY, "");
     }
 }

@@ -1,5 +1,7 @@
 package com.crodar.localaiagent.settings;
 
+import javax.swing.DefaultComboBoxModel;
+
 final class BaseSettingsPanel extends javax.swing.JPanel {
 
     private final BaseSettingsOptionsPanelController controller;
@@ -8,6 +10,7 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
         this.controller = controller;
         initComponents();
         // TODO listen to changes in form fields and call controller.changed()
+        updateAvialbleList();
     }
 
     /**
@@ -17,36 +20,75 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
     // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
     private void initComponents() {
 
+        jLabel1 = new javax.swing.JLabel();
+        jScrollPane1 = new javax.swing.JScrollPane();
+        jInitialPromt = new javax.swing.JTextArea();
+        jLabel2 = new javax.swing.JLabel();
+        jDefaultModel = new javax.swing.JComboBox<>();
+        jUpdateList = new javax.swing.JButton();
+
+        org.openide.awt.Mnemonics.setLocalizedText(jLabel1, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jLabel1.text")); // NOI18N
+
+        jInitialPromt.setColumns(20);
+        jInitialPromt.setRows(5);
+        jScrollPane1.setViewportView(jInitialPromt);
+
+        org.openide.awt.Mnemonics.setLocalizedText(jLabel2, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jLabel2.text")); // NOI18N
+
+        org.openide.awt.Mnemonics.setLocalizedText(jUpdateList, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jUpdateList.text")); // NOI18N
+        jUpdateList.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                jUpdateListActionPerformed(evt);
+            }
+        });
+
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(this);
         this.setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 202, Short.MAX_VALUE)
+            .addGroup(layout.createSequentialGroup()
+                .addContainerGap()
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 384, Short.MAX_VALUE)
+                    .addGroup(layout.createSequentialGroup()
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(jLabel1)
+                            .addComponent(jLabel2)
+                            .addGroup(layout.createSequentialGroup()
+                                .addComponent(jUpdateList)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(jDefaultModel, javax.swing.GroupLayout.PREFERRED_SIZE, 137, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                        .addGap(0, 0, Short.MAX_VALUE)))
+                .addContainerGap())
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 68, Short.MAX_VALUE)
+            .addGroup(layout.createSequentialGroup()
+                .addContainerGap()
+                .addComponent(jLabel1)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 130, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jLabel2)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(jDefaultModel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jUpdateList))
+                .addContainerGap(88, Short.MAX_VALUE))
         );
     }// </editor-fold>//GEN-END:initComponents
 
+    private void jUpdateListActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jUpdateListActionPerformed
+        updateAvialbleList();
+    }//GEN-LAST:event_jUpdateListActionPerformed
+
     void load() {
-        // TODO read settings and initialize GUI
-        // Example:        
-        // someCheckBox.setSelected(Preferences.userNodeForPackage(BaseSettingsPanel.class).getBoolean("someFlag", false));
-        // or for org.openide.util with API spec. version >= 7.4:
-        // someCheckBox.setSelected(NbPreferences.forModule(BaseSettingsPanel.class).getBoolean("someFlag", false));
-        // or:
-        // someTextField.setText(SomeSystemOption.getDefault().getSomeStringProperty());
+        jInitialPromt.setText(SettingsProvider.getBasePromt());
     }
 
     void store() {
-        // TODO store modified settings
-        // Example:
-        // Preferences.userNodeForPackage(BaseSettingsPanel.class).putBoolean("someFlag", someCheckBox.isSelected());
-        // or for org.openide.util with API spec. version >= 7.4:
-        // NbPreferences.forModule(BaseSettingsPanel.class).putBoolean("someFlag", someCheckBox.isSelected());
-        // or:
-        // SomeSystemOption.getDefault().setSomeStringProperty(someTextField.getText());
+        SettingsProvider.saveBasePromt(jInitialPromt.getText());
+        SettingsProvider.saveDefaultModel((AIModelLinck) jDefaultModel.getSelectedItem());
     }
 
     boolean valid() {
@@ -54,6 +96,25 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
         return true;
     }
 
+    void updateAvialbleList() {
+        var aiModels = SettingsProvider.getFlatModelsList();
+        var modelsList = (DefaultComboBoxModel<AIModelLinck>) jDefaultModel.getModel();
+        modelsList.removeAllElements();
+        var lastDefaultModel = SettingsProvider.getDefaultModelName();
+        for (var modelObj : aiModels) {
+            modelsList.addElement(modelObj);
+            if (lastDefaultModel.equals(modelObj.toString())) {
+                jDefaultModel.setSelectedItem(modelObj);
+            }
+        }
+    }
+
     // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JComboBox<AIModelLinck> jDefaultModel;
+    private javax.swing.JTextArea jInitialPromt;
+    private javax.swing.JLabel jLabel1;
+    private javax.swing.JLabel jLabel2;
+    private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JButton jUpdateList;
     // End of variables declaration//GEN-END:variables
 }

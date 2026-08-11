@@ -10,7 +10,6 @@ import org.json.simple.JSONObject;
 final class ProvidersPanel extends javax.swing.JPanel {
 
     private final ProvidersOptionsPanelController controller;
-    private static final String[] KNOWN_PROVIDERS = {"Llama.cpp", "OpenAi", "DeepSeek"};
 
     ProvidersPanel(ProvidersOptionsPanelController controller) {
         this.controller = controller;
@@ -18,7 +17,7 @@ final class ProvidersPanel extends javax.swing.JPanel {
         // TODO listen to changes in form fields and call controller.changed()
         //create menu items for add provider button
         jAddNewProvidersPopup.removeAll();
-        for (String providerName : KNOWN_PROVIDERS) {
+        for (String providerName : SettingsProvider.KNOWN_PROVIDERS) {
             JMenuItem providerMenuItem = new JMenuItem(providerName);
             jAddNewProvidersPopup.add(providerMenuItem);
             providerMenuItem.addActionListener(e -> addProvider(providerName));
@@ -33,6 +32,8 @@ final class ProvidersPanel extends javax.swing.JPanel {
     private void initComponents() {
 
         jAddNewProvidersPopup = new javax.swing.JPopupMenu();
+        jRemoveProviderPopup = new javax.swing.JPopupMenu();
+        jRemoveProviderMenuItem = new javax.swing.JMenuItem();
         jPanelLeft = new javax.swing.JPanel();
         jLabel1 = new javax.swing.JLabel();
         jScrollPane1 = new javax.swing.JScrollPane();
@@ -41,10 +42,19 @@ final class ProvidersPanel extends javax.swing.JPanel {
         jPanelRight = new javax.swing.JPanel();
         jLabel2 = new javax.swing.JLabel();
 
+        org.openide.awt.Mnemonics.setLocalizedText(jRemoveProviderMenuItem, "Remove provider");
+        jRemoveProviderMenuItem.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                jRemoveProviderMenuItemActionPerformed(evt);
+            }
+        });
+        jRemoveProviderPopup.add(jRemoveProviderMenuItem);
+
         org.openide.awt.Mnemonics.setLocalizedText(jLabel1, "Providers");
 
         jProvidersList.setModel(new DefaultListModel<ProviderOpenAi>());
         jProvidersList.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        jProvidersList.setComponentPopupMenu(jRemoveProviderPopup);
         jProvidersList.setFixedCellWidth(250);
         jProvidersList.addListSelectionListener(new javax.swing.event.ListSelectionListener() {
             public void valueChanged(javax.swing.event.ListSelectionEvent evt) {
@@ -123,14 +133,27 @@ final class ProvidersPanel extends javax.swing.JPanel {
             ProviderOpenAi provider = jProvidersList.getSelectedValue();
             cl.show(jPanelRight, provider.getUid());
         } catch (Exception e) {
+            System.err.println(e);
         }
     }//GEN-LAST:event_jProvidersListValueChanged
+
+    private void jRemoveProviderMenuItemActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRemoveProviderMenuItemActionPerformed
+        try {
+            ProviderOpenAi provider = jProvidersList.getSelectedValue();
+            ((DefaultListModel<ProviderOpenAi>) jProvidersList.getModel()).removeElement(provider);
+            jPanelRight.remove(provider);
+            controller.changed();
+        } catch (Exception e) {
+            System.err.println(e);
+        }
+    }//GEN-LAST:event_jRemoveProviderMenuItemActionPerformed
 
     public void addProvider(String providerName) {
         ProviderOpenAi provaderPanel = new ProviderOpenAi();
         provaderPanel.setName(providerName);
         provaderPanel.jProviderType.setText(providerName);
         addProviderLocal(provaderPanel);
+        controller.changed();
     }
 
     public void addProviderLocal(ProviderOpenAi provaderPanel) {
@@ -147,7 +170,7 @@ final class ProvidersPanel extends javax.swing.JPanel {
         }
         DefaultListModel<ProviderOpenAi> model = (DefaultListModel<ProviderOpenAi>) jProvidersList.getModel();
         model.clear();
-        JSONArray settingsList = (JSONArray) SettingsProvider.getSettings();
+        JSONArray settingsList = (JSONArray) SettingsProvider.getProvidersSettings();
         for (Object settingRow : settingsList) {
             ProviderOpenAi provaderPanel = new ProviderOpenAi((JSONObject) settingRow);
             addProviderLocal(provaderPanel);
@@ -161,7 +184,7 @@ final class ProvidersPanel extends javax.swing.JPanel {
             ProviderOpenAi providerPanel = model.getElementAt(i);
             settingsList.add(providerPanel.toJson());
         }
-        SettingsProvider.saveSettings(settingsList);
+        SettingsProvider.saveProvidersSettings(settingsList);
     }
 
     boolean valid() {
@@ -177,6 +200,8 @@ final class ProvidersPanel extends javax.swing.JPanel {
     private javax.swing.JPanel jPanelLeft;
     private javax.swing.JPanel jPanelRight;
     private javax.swing.JList<ProviderOpenAi> jProvidersList;
+    private javax.swing.JMenuItem jRemoveProviderMenuItem;
+    private javax.swing.JPopupMenu jRemoveProviderPopup;
     private javax.swing.JScrollPane jScrollPane1;
     // End of variables declaration//GEN-END:variables
 
