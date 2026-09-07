@@ -10,7 +10,7 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
         this.controller = controller;
         initComponents();
         // TODO listen to changes in form fields and call controller.changed()
-        updateAvialbleList();
+        updateAvailableList();
     }
 
     /**
@@ -79,7 +79,7 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
     }// </editor-fold>//GEN-END:initComponents
 
     private void jUpdateListActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jUpdateListActionPerformed
-        updateAvialbleList();
+        updateAvailableList();
     }//GEN-LAST:event_jUpdateListActionPerformed
 
     void load() {
@@ -96,7 +96,7 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
         return true;
     }
 
-    void updateAvialbleList() {
+    void updateAvailableList() {
         var aiModels = SettingsProvider.getFlatModelsList();
         var modelsList = (DefaultComboBoxModel<AIModelLinck>) jDefaultModel.getModel();
         modelsList.removeAllElements();

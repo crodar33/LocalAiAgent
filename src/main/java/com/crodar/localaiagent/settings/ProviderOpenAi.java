@@ -14,6 +14,13 @@ import dev.langchain4j.model.openai.OpenAiModelCatalog;
  */
 public class ProviderOpenAi extends javax.swing.JPanel {
 
+    public static final String PARAMETER_UUID = "uuid";
+    public static final String PARAMETER_TYPE = "type";
+    public static final String PARAMETER_API_KEY = "api_key";
+    public static final String PARAMETER_NAME = "name";
+    public static final String PARAMETER_URL = "url";
+    public static final String PARAMETER_MODELS = "models";
+
     /**
      * Creates new form ProviderOpenAi
      */
@@ -24,15 +31,15 @@ public class ProviderOpenAi extends javax.swing.JPanel {
 
     public ProviderOpenAi(JSONObject settings) {
         initComponents();
-        uuid = (String) settings.get("uuid");
-        String type = (String) settings.get("type");
+        uuid = (String) settings.get(PARAMETER_UUID);
+        String type = (String) settings.get(PARAMETER_TYPE);
         setName(type);
         jProviderType.setText(type);
-        jConnectionName.setText((String) settings.get("name"));
-        jConnectionUrl.setText((String) settings.get("url"));
-        jApiKey.setText((String) settings.get("api_key"));
+        jConnectionName.setText((String) settings.get(PARAMETER_NAME));
+        jConnectionUrl.setText((String) settings.get(PARAMETER_URL));
+        jApiKey.setText((String) settings.get(PARAMETER_API_KEY));
 
-        JSONArray models = (JSONArray) settings.get("models");
+        JSONArray models = (JSONArray) settings.get(PARAMETER_MODELS);
 
         DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
         tableModel.setRowCount(models.size());
@@ -40,7 +47,7 @@ public class ProviderOpenAi extends javax.swing.JPanel {
         int i = 0;
         for (Iterator it = models.iterator(); it.hasNext(); i++) {
             JSONObject modelRow = (JSONObject) it.next();
-            tableModel.setValueAt(modelRow.get("name"), i, 0);
+            tableModel.setValueAt(modelRow.get(PARAMETER_NAME), i, 0);
             tableModel.setValueAt(modelRow.get("quants"), i, 1);
             tableModel.setValueAt(modelRow.get("price"), i, 2);
         }
@@ -208,7 +215,7 @@ public class ProviderOpenAi extends javax.swing.JPanel {
         DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
         for (int i = 0; i < tableModel.getRowCount(); i++) {
             JSONObject modelRow = new JSONObject();
-            modelRow.put("name", tableModel.getValueAt(i, 0));
+            modelRow.put(PARAMETER_NAME, tableModel.getValueAt(i, 0));
             modelRow.put("quants", tableModel.getValueAt(i, 1));
             modelRow.put("price", tableModel.getValueAt(i, 2));
             models.add(modelRow);
@@ -218,12 +225,12 @@ public class ProviderOpenAi extends javax.swing.JPanel {
 
     public JSONObject toJson() {
         JSONObject transfer = new JSONObject();
-        transfer.put("uuid", uuid);
-        transfer.put("type", jProviderType.getText());
-        transfer.put("name", jConnectionName.getText());
-        transfer.put("url", jConnectionUrl.getText());
-        transfer.put("api_key", jApiKey.getText());
-        transfer.put("models", getModels());
+        transfer.put(PARAMETER_UUID, uuid);
+        transfer.put(PARAMETER_TYPE, jProviderType.getText());
+        transfer.put(PARAMETER_NAME, jConnectionName.getText());
+        transfer.put(PARAMETER_URL, jConnectionUrl.getText());
+        transfer.put(PARAMETER_API_KEY, jApiKey.getText());
+        transfer.put(PARAMETER_MODELS, getModels());
         return transfer;
     }
 }

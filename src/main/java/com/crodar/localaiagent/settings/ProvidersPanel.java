@@ -149,17 +149,17 @@ final class ProvidersPanel extends javax.swing.JPanel {
     }//GEN-LAST:event_jRemoveProviderMenuItemActionPerformed
 
     public void addProvider(String providerName) {
-        ProviderOpenAi provaderPanel = new ProviderOpenAi();
-        provaderPanel.setName(providerName);
-        provaderPanel.jProviderType.setText(providerName);
-        addProviderLocal(provaderPanel);
+        ProviderOpenAi providerPanel = new ProviderOpenAi();
+        providerPanel.setName(providerName);
+        providerPanel.jProviderType.setText(providerName);
+        addProviderLocal(providerPanel);
         controller.changed();
     }
 
-    public void addProviderLocal(ProviderOpenAi provaderPanel) {
-        jPanelRight.add(provaderPanel, provaderPanel.getUid());
+    public void addProviderLocal(ProviderOpenAi providerPanel) {
+        jPanelRight.add(providerPanel, providerPanel.getUid());
         DefaultListModel<ProviderOpenAi> model = (DefaultListModel<ProviderOpenAi>) jProvidersList.getModel();
-        model.addElement(provaderPanel);
+        model.addElement(providerPanel);
     }
 
     void load() {
@@ -172,8 +172,8 @@ final class ProvidersPanel extends javax.swing.JPanel {
         model.clear();
         JSONArray settingsList = (JSONArray) SettingsProvider.getProvidersSettings();
         for (Object settingRow : settingsList) {
-            ProviderOpenAi provaderPanel = new ProviderOpenAi((JSONObject) settingRow);
-            addProviderLocal(provaderPanel);
+            ProviderOpenAi providerPanel = new ProviderOpenAi((JSONObject) settingRow);
+            addProviderLocal(providerPanel);
         }
     }
 

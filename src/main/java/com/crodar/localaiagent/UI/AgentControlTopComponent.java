@@ -1,9 +1,12 @@
 package com.crodar.localaiagent.UI;
 
+import com.crodar.localaiagent.service.StreamingResponseHandler;
 import com.crodar.localaiagent.settings.AIModelLinck;
+import com.crodar.localaiagent.settings.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModelName;
+import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import java.io.IOException;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.text.BadLocationException;
@@ -38,7 +41,7 @@ import org.openide.util.NbBundle.Messages;
 })
 public final class AgentControlTopComponent extends TopComponent {
 
-    private OpenAiChatModel chatObjetct;
+    private OpenAiStreamingChatModel chatObjetct;
     private final HTMLDocument doc;
 
     public AgentControlTopComponent() {
@@ -54,9 +57,9 @@ public final class AgentControlTopComponent extends TopComponent {
             modelsList.addElement(modelObj);
             if (lastDefaultModel.equals(modelObj.toString())) {
                 jSelectedModel.setSelectedItem(modelObj);
-                chatObjetct = OpenAiChatModel.builder()
-                        .apiKey((String) modelObj.getProvider().get("api_key"))
-                        .baseUrl((String) modelObj.getProvider().get("url"))
+                chatObjetct = OpenAiStreamingChatModel.builder()
+                        .apiKey((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_API_KEY))
+                        .baseUrl((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_URL))
                         .modelName(modelObj.getModelName())
                         .build();
             }
@@ -65,7 +68,7 @@ public final class AgentControlTopComponent extends TopComponent {
         //jAgentResponse.setContentType("text/html");
         jAgentResponse.setText("<html>"
                 + "<style>.aRow{ border: 1px solid gray; padding: 5px; marging: 5px;}</style>"
-                + "<body id='body'>asdf</body></html>");
+                + "<body id='body'></body></html>");
         doc = (HTMLDocument) jAgentResponse.getDocument();
 
     }
@@ -156,16 +159,28 @@ public final class AgentControlTopComponent extends TopComponent {
         );
     }// </editor-fold>//GEN-END:initComponents
 
-    private void jRunButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRunButtonActionPerformed
-        var response = chatObjetct.chat(jUserRequest.getText());
+    public void addResponseMessage(String message) {
         Element body = doc.getElement("body");
         try {
-            doc.insertBeforeEnd(body, "<div class='aRow'>" + response + "</div>");
+            doc.insertBeforeEnd(body, "<div class='aRow'>" + message + "</div>");
         } catch (BadLocationException ex) {
             Exceptions.printStackTrace(ex);
         } catch (IOException ex) {
             Exceptions.printStackTrace(ex);
         }
+    }
+    
+    public void sendUILock() {
+        jRunButton.setEnabled(false);
+    }
+    
+    public void senUIUnLock() {
+        jRunButton.setEnabled(true);
+    }
+
+    private void jRunButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRunButtonActionPerformed
+        sendUILock();
+        chatObjetct.chat(jUserRequest.getText(), new StreamingResponseHandler(this));
     }//GEN-LAST:event_jRunButtonActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
