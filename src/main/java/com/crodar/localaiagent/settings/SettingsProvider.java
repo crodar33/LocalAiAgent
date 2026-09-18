@@ -17,10 +17,11 @@ import org.openide.util.Exceptions;
  */
 public final class SettingsProvider {
 
-    private static final String SETTING_KEY_ALL = "LocalAIAgent_providers_settings";
+    public static final String SETTING_KEY_ALL = "LocalAIAgent_providers_settings";
     public static final String[] KNOWN_PROVIDERS = {"Llama.cpp", "OpenAi", "DeepSeek"};
-    private static final String SETTING_LKEY = "LocalAIAgent_Initial_Prompt";
-    private static final String SETTING_DEFAULT_MODEL = "LocalAIAgent_default_model";
+    public static final String SETTING_LKEY = "LocalAIAgent_Initial_Prompt";
+    public static final String SETTING_DEFAULT_MODEL = "LocalAIAgent_default_model";
+    public static final String SETTING_DEFAULT_JSON = "[]";
 
     public static void saveProvidersSettings(JSONAware jsonSettings) {
         NbPreferences.forModule(SettingsProvider.class).put(SETTING_KEY_ALL, jsonSettings.toJSONString());
@@ -29,7 +30,7 @@ public final class SettingsProvider {
     public static JSONAware getProvidersSettings() {
         try {
             JSONParser parser = new JSONParser();
-            return (JSONAware) parser.parse(NbPreferences.forModule(SettingsProvider.class).get(SETTING_KEY_ALL, "[]"));
+            return (JSONAware) parser.parse(NbPreferences.forModule(SettingsProvider.class).get(SETTING_KEY_ALL, SETTING_DEFAULT_JSON));
         } catch (ParseException ex) {
             Exceptions.printStackTrace(ex);
         }

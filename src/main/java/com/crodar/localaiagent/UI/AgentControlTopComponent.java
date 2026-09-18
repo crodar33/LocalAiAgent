@@ -4,8 +4,6 @@ import com.crodar.localaiagent.service.StreamingResponseHandler;
 import com.crodar.localaiagent.settings.AIModelLinck;
 import com.crodar.localaiagent.settings.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
-import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModelName;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import java.io.IOException;
 import javax.swing.DefaultComboBoxModel;
@@ -15,7 +13,6 @@ import javax.swing.text.html.HTMLDocument;
 import org.netbeans.api.settings.ConvertAsProperties;
 import org.openide.util.Exceptions;
 import org.openide.windows.TopComponent;
-import org.openide.util.NbBundle.Messages;
 
 /**
  * Top component which displays something.
@@ -34,20 +31,15 @@ import org.openide.util.NbBundle.Messages;
         displayName = "#CTL_AgentControlAction",
         preferredID = "AgentControlTopComponent"
 )
-@Messages({
-    "CTL_AgentControlAction=AgentControl",
-    "CTL_AgentControlTopComponent=AgentControl Window",
-    "HINT_AgentControlTopComponent=This is a AgentControl window"
-})
-public final class AgentControlTopComponent extends TopComponent {
+public class AgentControlTopComponent extends TopComponent {
 
     private OpenAiStreamingChatModel chatObjetct;
     private final HTMLDocument doc;
 
     public AgentControlTopComponent() {
         initComponents();
-        setName(Bundle.CTL_AgentControlTopComponent());
-        setToolTipText(Bundle.HINT_AgentControlTopComponent());
+        setName(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "CTL_AgentControlTopComponent"));
+        setToolTipText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "HINT_AgentControlTopComponent"));
         /* set default model */
         var aiModels = SettingsProvider.getFlatModelsList();
         var modelsList = (DefaultComboBoxModel<AIModelLinck>) jSelectedModel.getModel();
@@ -169,11 +161,11 @@ public final class AgentControlTopComponent extends TopComponent {
             Exceptions.printStackTrace(ex);
         }
     }
-    
+
     public void sendUILock() {
         jRunButton.setEnabled(false);
     }
-    
+
     public void senUIUnLock() {
         jRunButton.setEnabled(true);
     }
@@ -186,12 +178,12 @@ public final class AgentControlTopComponent extends TopComponent {
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JEditorPane jAgentResponse;
     private javax.swing.JPanel jPanel1;
-    private javax.swing.JButton jRunButton;
+    public javax.swing.JButton jRunButton;
     private javax.swing.JScrollPane jScrollPane2;
     private javax.swing.JScrollPane jScrollPane3;
     private javax.swing.JComboBox<AIModelLinck> jSelectedModel;
     private javax.swing.JSplitPane jSplitPane1;
-    private javax.swing.JTextArea jUserRequest;
+    public javax.swing.JTextArea jUserRequest;
     // End of variables declaration//GEN-END:variables
     @Override
     public void componentOpened() {

@@ -7,6 +7,7 @@ import javax.swing.table.DefaultTableModel;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import dev.langchain4j.model.openai.OpenAiModelCatalog;
+import org.openide.util.Exceptions;
 
 /**
  *
@@ -171,16 +172,20 @@ public class ProviderOpenAi extends javax.swing.JPanel {
         DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
         tableModel.setRowCount(0);
 
-        OpenAiModelCatalog model = OpenAiModelCatalog.builder()
-                .baseUrl(jConnectionUrl.getText())
-                .apiKey(jApiKey.getText())
-                .build();
-        Iterator<ModelDescription> it;
-        int i = 0;
-        for (it = model.listModels().iterator(); it.hasNext(); i++) {
-            ModelDescription modelDescription = it.next();
-            Object[] newRow = {modelDescription.displayName(), 0, 0};
-            tableModel.addRow(newRow);
+        try {
+            OpenAiModelCatalog model = OpenAiModelCatalog.builder()
+                    .baseUrl(jConnectionUrl.getText())
+                    .apiKey(jApiKey.getText())
+                    .build();
+            Iterator<ModelDescription> it;
+            int i = 0;
+            for (it = model.listModels().iterator(); it.hasNext(); i++) {
+                ModelDescription modelDescription = it.next();
+                Object[] newRow = {modelDescription.displayName(), 0, 0};
+                tableModel.addRow(newRow);
+            }
+        } catch (RuntimeException e) {
+            System.err.println("Issue with obtaining models " + jConnectionUrl.getText());
         }
 
     }//GEN-LAST:event_jButton1ActionPerformed
