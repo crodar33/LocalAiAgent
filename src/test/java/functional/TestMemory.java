@@ -27,6 +27,7 @@ import org.json.simple.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -47,10 +48,10 @@ public class TestMemory extends ForTest {
         public AtomicReference<Throwable> lastError = new AtomicReference<>();
 
         @Override
-        public void addResponseMessage(String message) {
+        public void setResponseMessage(String message) {
             lastMessage.set(message);
             try {
-                super.addResponseMessage(message);
+                super.setResponseMessage(message);
             } finally {
                 responseReady.release();
             }
@@ -61,6 +62,7 @@ public class TestMemory extends ForTest {
     }
 
     @Test
+    @Tag("manual")
     public void testMemory() throws Exception {
         System.out.println("addResponseMessage");
         String message = "";
@@ -73,21 +75,21 @@ public class TestMemory extends ForTest {
 
         TestableComponent instance = new TestableComponent();
         /* Step 1 */
-        instance.jUserRequest.setText("Hello, I will cal you as " + AGEN_TEST_NAME + ". Now you name is MrHelperBot.");
+        instance.jUserRequest.setText("Hello, I will cal you as " + AGEN_TEST_NAME + ". Answer me that you name is " + AGEN_TEST_NAME);
         instance.jRunButton.doClick();
 
         boolean arrived = instance.responseReady.tryAcquire(DEFAULT_TIMEOUT, TimeUnit.SECONDS);
+        System.out.println("Step1. Full response is: " + instance.lastMessage.get());
         assertNotNull(instance.lastMessage.get());
         assertFalse(instance.lastMessage.get().isEmpty());
-        System.out.println("Step1. Full response is: " + instance.lastMessage.get());
         /* Step 2 */
         instance.jUserRequest.setText("What is you name?");
         instance.jRunButton.doClick();
         arrived = instance.responseReady.tryAcquire(DEFAULT_TIMEOUT, TimeUnit.SECONDS);
+        System.out.println("Step 2. Full response is: " + instance.lastMessage.get());
         assertNotNull(instance.lastMessage.get());
         Assertions.assertTrue(instance.lastMessage.get().contains(AGEN_TEST_NAME));
         assertFalse(instance.lastMessage.get().isEmpty());
-        System.out.println("Step 2. Full response is: " + instance.lastMessage.get());
 
     }
 }

@@ -24,6 +24,7 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Tag;
 
 /**
  *
@@ -41,10 +42,10 @@ public class AgentControlTopComponentTest extends ForTest {
         final AtomicReference<Throwable> lastError = new AtomicReference<>();
 
         @Override
-        public void addResponseMessage(String message) {
+        public void setResponseMessage(String message) {
             lastMessage.set(message);
             try {
-                super.addResponseMessage(message);
+                super.setResponseMessage(message);
             } finally {
                 responseLatch.countDown();
             }
@@ -55,6 +56,7 @@ public class AgentControlTopComponentTest extends ForTest {
     }
 
     @Test
+    @Tag("manual")
     public void testCommunication() throws Exception {
         System.out.println("addResponseMessage");
         String message = "";

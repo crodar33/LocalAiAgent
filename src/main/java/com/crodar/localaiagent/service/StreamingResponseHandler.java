@@ -25,7 +25,7 @@ public class StreamingResponseHandler implements StreamingChatResponseHandler {
 
     @Override
     public void onCompleteResponse(ChatResponse cr) {
-        uiComponent.addResponseMessage(cr.aiMessage().text());
+        uiComponent.setResponseMessage(cr.aiMessage().text());
         uiComponent.senUIUnLock();
     }
 

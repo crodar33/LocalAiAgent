@@ -1,15 +1,30 @@
 package com.crodar.localaiagent.UI;
 
+import com.crodar.localaiagent.service.Assistant;
 import com.crodar.localaiagent.service.StreamingResponseHandler;
 import com.crodar.localaiagent.settings.AIModelLinck;
 import com.crodar.localaiagent.settings.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
+import dev.langchain4j.memory.chat.MessageWindowChatMemory;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.PartialResponse;
+import dev.langchain4j.model.chat.response.PartialResponseContext;
+import dev.langchain4j.model.chat.response.PartialThinking;
+import dev.langchain4j.model.chat.response.PartialThinkingContext;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
+import dev.langchain4j.service.AiServices;
+import dev.langchain4j.service.TokenStream;
+import java.awt.Dimension;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.JViewport;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.Element;
 import javax.swing.text.html.HTMLDocument;
+import javax.swing.text.html.HTMLEditorKit;
 import org.netbeans.api.settings.ConvertAsProperties;
 import org.openide.util.Exceptions;
 import org.openide.windows.TopComponent;
@@ -35,6 +50,10 @@ public class AgentControlTopComponent extends TopComponent {
 
     private OpenAiStreamingChatModel chatObjetct;
     private final HTMLDocument doc;
+    private Assistant assistant;
+    private MessageWindowChatMemory chatMemory;
+    private static final int MAX_CHAT_MESSAGE_MEMORY = 20;
+    private int rowAssigned = 0;
 
     public AgentControlTopComponent() {
         initComponents();
@@ -53,16 +72,27 @@ public class AgentControlTopComponent extends TopComponent {
                         .apiKey((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_API_KEY))
                         .baseUrl((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_URL))
                         .modelName(modelObj.getModelName())
+                        .logRequests(true)
+                        .logResponses(true)
+                        .build();
+                chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
+                assistant = AiServices.builder(Assistant.class)
+                        .streamingChatModel(chatObjetct)
+                        .chatMemory(chatMemory)
                         .build();
             }
         }
 
         //jAgentResponse.setContentType("text/html");
-        jAgentResponse.setText("<html>"
-                + "<style>.aRow{ border: 1px solid gray; padding: 5px; marging: 5px;}</style>"
-                + "<body id='body'></body></html>");
+        InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui.html");
+        try {
+            String templateBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            jAgentResponse.setText(templateBody);
+        } catch (IOException ex) {
+            jAgentResponse.setText("<html><body>Unable to load template</body></html>");
+            Exceptions.printStackTrace(ex);
+        }
         doc = (HTMLDocument) jAgentResponse.getDocument();
-
     }
 
     /**
@@ -85,8 +115,10 @@ public class AgentControlTopComponent extends TopComponent {
         jSplitPane1.setOrientation(javax.swing.JSplitPane.VERTICAL_SPLIT);
 
         jAgentResponse.setEditable(false);
+        jAgentResponse.setBackground(new java.awt.Color(255, 255, 255));
         jAgentResponse.setContentType("text/html"); // NOI18N
         jAgentResponse.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jAgentResponse.text")); // NOI18N
+        jAgentResponse.setDoubleBuffered(true);
         jScrollPane3.setViewportView(jAgentResponse);
 
         jSplitPane1.setLeftComponent(jScrollPane3);
@@ -151,15 +183,53 @@ public class AgentControlTopComponent extends TopComponent {
         );
     }// </editor-fold>//GEN-END:initComponents
 
-    public void addResponseMessage(String message) {
-        Element body = doc.getElement("body");
+    public void setResponseMessage(String message) {
+        Element row = doc.getElement("responseRow_" + rowAssigned);
         try {
-            doc.insertBeforeEnd(body, "<div class='aRow'>" + message + "</div>");
-        } catch (BadLocationException ex) {
-            Exceptions.printStackTrace(ex);
-        } catch (IOException ex) {
+            doc.setOuterHTML(row.getElement(1), "<div class='message'>" + message + "</div>");
+        } catch (BadLocationException | IOException ex) {
             Exceptions.printStackTrace(ex);
         }
+    }
+
+    public void appendResponseMessage(String message) {
+        Element row = doc.getElement("responseRow_" + rowAssigned);
+        try {
+            doc.insertAfterEnd(row.getElement(1).getElement(0), "<span>" + message + "</span>");
+        } catch (BadLocationException | IOException ex) {
+            Exceptions.printStackTrace(ex);
+        }
+    }
+
+    public void setThoughtMessage(String message) {
+        Element row = doc.getElement("responseRow_" + rowAssigned);
+        try {
+            doc.setOuterHTML(row.getElement(0), "<div class='thought'>" + message + "</div>");
+        } catch (BadLocationException | IOException ex) {
+            Exceptions.printStackTrace(ex);
+        }
+    }
+
+    public void appendThoughtMessage(String message) {
+        Element row = doc.getElement("responseRow_" + rowAssigned);
+        try {
+            doc.insertAfterEnd(row.getElement(0).getElement(0), "<span>" + message + "</span>");
+        } catch (BadLocationException | IOException ex) {
+            Exceptions.printStackTrace(ex);
+        }
+    }
+
+    public int reserveRow() {
+        rowAssigned++;
+        Element body = doc.getElement("body");
+        try {
+            doc.insertBeforeEnd(body, "<div class='aRow' id='responseRow_" + rowAssigned
+                    + "'><div class='thought'><span></span></div><div class='message'><span></span></div></div>");
+            return rowAssigned;
+        } catch (BadLocationException | IOException ex) {
+            Exceptions.printStackTrace(ex);
+        }
+        return rowAssigned;
     }
 
     public void sendUILock() {
@@ -172,7 +242,23 @@ public class AgentControlTopComponent extends TopComponent {
 
     private void jRunButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRunButtonActionPerformed
         sendUILock();
-        chatObjetct.chat(jUserRequest.getText(), new StreamingResponseHandler(this));
+        //chatObjetct.chat(jUserRequest.getText(), new StreamingResponseHandler(this));
+        //assistant.chat(jUserRequest.getText(), new StreamingResponseHandler(this));
+        TokenStream tokenStream = assistant.chat(jUserRequest.getText());
+        this.reserveRow();
+        tokenStream.onPartialThinking((PartialThinking response) -> this.appendThoughtMessage(response.text()));
+        //tokenStream.onPartialThinkingWithContext((PartialThinking response, PartialThinkingContext contex) -> this.appendThoughtMessage(response.text()));
+        tokenStream.onPartialResponse((String partialResponse) -> this.appendResponseMessage(partialResponse));
+        //tokenStream.onPartialResponseWithContext((PartialResponse partialResponse, PartialResponseContext contex) -> this.appendResponseMessage(partialResponse.text()));
+        tokenStream.onCompleteResponse((ChatResponse response) -> {
+            this.setResponseMessage(response.aiMessage().text());
+            this.senUIUnLock();
+        });
+        tokenStream.onError((Throwable error) -> {
+            System.err.println(error.getMessage());
+            this.senUIUnLock();
+        });
+        tokenStream.start();
     }//GEN-LAST:event_jRunButtonActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
