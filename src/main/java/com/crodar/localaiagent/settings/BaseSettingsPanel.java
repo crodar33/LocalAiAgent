@@ -22,16 +22,16 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
 
         jLabel1 = new javax.swing.JLabel();
         jScrollPane1 = new javax.swing.JScrollPane();
-        jInitialPromt = new javax.swing.JTextArea();
+        jSystemMessage = new javax.swing.JTextArea();
         jLabel2 = new javax.swing.JLabel();
         jDefaultModel = new javax.swing.JComboBox<>();
         jUpdateList = new javax.swing.JButton();
 
         org.openide.awt.Mnemonics.setLocalizedText(jLabel1, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jLabel1.text")); // NOI18N
 
-        jInitialPromt.setColumns(20);
-        jInitialPromt.setRows(5);
-        jScrollPane1.setViewportView(jInitialPromt);
+        jSystemMessage.setColumns(20);
+        jSystemMessage.setRows(5);
+        jScrollPane1.setViewportView(jSystemMessage);
 
         org.openide.awt.Mnemonics.setLocalizedText(jLabel2, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jLabel2.text")); // NOI18N
 
@@ -83,11 +83,11 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
     }//GEN-LAST:event_jUpdateListActionPerformed
 
     void load() {
-        jInitialPromt.setText(SettingsProvider.getBasePromt());
+        jSystemMessage.setText(SettingsProvider.getSystemMessage());
     }
 
     void store() {
-        SettingsProvider.saveBasePromt(jInitialPromt.getText());
+        SettingsProvider.saveSystemMessage(jSystemMessage.getText());
         SettingsProvider.saveDefaultModel((AIModelLinck) jDefaultModel.getSelectedItem());
     }
 
@@ -111,10 +111,10 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JComboBox<AIModelLinck> jDefaultModel;
-    private javax.swing.JTextArea jInitialPromt;
     private javax.swing.JLabel jLabel1;
     private javax.swing.JLabel jLabel2;
     private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JTextArea jSystemMessage;
     private javax.swing.JButton jUpdateList;
     // End of variables declaration//GEN-END:variables
 }

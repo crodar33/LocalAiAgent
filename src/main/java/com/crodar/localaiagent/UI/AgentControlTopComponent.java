@@ -79,6 +79,7 @@ public class AgentControlTopComponent extends TopComponent {
                 assistant = AiServices.builder(Assistant.class)
                         .streamingChatModel(chatObjetct)
                         .chatMemory(chatMemory)
+                        .systemMessage(SettingsProvider.getSystemMessage())
                         .build();
             }
         }
