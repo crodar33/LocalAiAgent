@@ -20,14 +20,12 @@ import com.crodar.localaiagent.UI.AgentControlTopComponent;
 import com.crodar.localaiagent.settings.AIModelLinck;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import static com.crodar.localaiagent.settings.SettingsProvider.SETTING_LKEY;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.junit.jupiter.api.Assertions;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -70,7 +68,8 @@ public class TestSystemMessage extends ForTest {
     }
 
     @Test
-    public void testMemory() throws Exception {
+    @Tag("manual")
+    public void testSystemMessage() throws Exception {
         System.out.println("addResponseMessage");
 
         TestableComponent instance = new TestableComponent();
