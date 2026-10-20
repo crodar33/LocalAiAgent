@@ -46,17 +46,14 @@ public class TestSystemMessage extends ForTest {
     static class TestableComponent extends AgentControlTopComponent {
 
         public Semaphore responseReady = new Semaphore(0);
-        public AtomicReference<String> lastMessage = new AtomicReference<>();
+        public String lastMessage;
         public AtomicReference<Throwable> lastError = new AtomicReference<>();
 
         @Override
-        public void setResponseMessage(String message) {
-            lastMessage.set(message);
-            try {
-                super.setResponseMessage(message);
-            } finally {
-                responseReady.release();
-            }
+        public void senUIUnLock() {
+            super.senUIUnLock();
+            lastMessage = getLastResponse();
+            responseReady.release();
         }
     }
 
@@ -83,8 +80,8 @@ public class TestSystemMessage extends ForTest {
         instance.jUserRequest.setText("How can I call you?");
         instance.jRunButton.doClick();
         boolean arrived = instance.responseReady.tryAcquire(DEFAULT_TIMEOUT, TimeUnit.SECONDS);
-        System.out.println("System message step. Full response is: " + instance.lastMessage.get());
-        assertNotNull(instance.lastMessage.get());
-        Assertions.assertTrue(instance.lastMessage.get().contains(AGEN_TEST_NAME));
+        System.out.println("System message step. Full response is: " + instance.lastMessage);
+        assertNotNull(instance.lastMessage);
+        Assertions.assertTrue(instance.lastMessage.contains(AGEN_TEST_NAME));
     }
 }

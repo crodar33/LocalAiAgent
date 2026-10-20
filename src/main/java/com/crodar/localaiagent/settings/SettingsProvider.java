@@ -1,5 +1,6 @@
 package com.crodar.localaiagent.settings;
 
+import com.crodar.localaiagent.UI.AgentControlTopComponent;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -10,6 +11,7 @@ import org.openide.util.NbPreferences;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
 import org.openide.util.Exceptions;
+import org.openide.util.NbBundle;
 
 /**
  *
@@ -68,6 +70,7 @@ public final class SettingsProvider {
     }
 
     public static String getSystemMessage() {
-        return NbPreferences.forModule(SettingsProvider.class).get(SETTING_LKEY, "");
+        var message = NbPreferences.forModule(SettingsProvider.class).get(SETTING_LKEY, "");
+        return message.isEmpty() ? NbBundle.getMessage(SettingsProvider.class, SETTING_LKEY) : message;
     }
 }

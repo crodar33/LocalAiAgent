@@ -42,10 +42,10 @@ public class AgentControlTopComponentTest extends ForTest {
         final AtomicReference<Throwable> lastError = new AtomicReference<>();
 
         @Override
-        public void setResponseMessage(String message) {
+        public void appendResponseToken(String message) {
             lastMessage.set(message);
             try {
-                super.setResponseMessage(message);
+                super.appendResponseToken(message);
             } finally {
                 responseLatch.countDown();
             }

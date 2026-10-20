@@ -43,17 +43,14 @@ public class TestMemory extends ForTest {
     static class TestableComponent extends AgentControlTopComponent {
 
         public Semaphore responseReady = new Semaphore(0);
-        public AtomicReference<String> lastMessage = new AtomicReference<>();
+        public String lastMessage;
         public AtomicReference<Throwable> lastError = new AtomicReference<>();
 
         @Override
-        public void setResponseMessage(String message) {
-            lastMessage.set(message);
-            try {
-                super.setResponseMessage(message);
-            } finally {
-                responseReady.release();
-            }
+        public void senUIUnLock() {
+            super.senUIUnLock();
+            lastMessage = getLastResponse();
+            responseReady.release();
         }
     }
 
@@ -78,17 +75,17 @@ public class TestMemory extends ForTest {
         instance.jRunButton.doClick();
 
         boolean arrived = instance.responseReady.tryAcquire(DEFAULT_TIMEOUT, TimeUnit.SECONDS);
-        System.out.println("Step1. Full response is: " + instance.lastMessage.get());
-        assertNotNull(instance.lastMessage.get());
-        assertFalse(instance.lastMessage.get().isEmpty());
+        System.out.println("Step1. Full response is: " + instance.lastMessage);
+        assertNotNull(instance.lastMessage);
+        assertFalse(instance.lastMessage.isEmpty());
         /* Step 2 */
         instance.jUserRequest.setText("What is you name?");
         instance.jRunButton.doClick();
         arrived = instance.responseReady.tryAcquire(DEFAULT_TIMEOUT, TimeUnit.SECONDS);
-        System.out.println("Step 2. Full response is: " + instance.lastMessage.get());
-        assertNotNull(instance.lastMessage.get());
-        Assertions.assertTrue(instance.lastMessage.get().contains(AGEN_TEST_NAME));
-        assertFalse(instance.lastMessage.get().isEmpty());
+        System.out.println("Step 2. Full response is: " + instance.lastMessage);
+        assertNotNull(instance.lastMessage);
+        Assertions.assertTrue(instance.lastMessage.contains(AGEN_TEST_NAME));
+        assertFalse(instance.lastMessage.isEmpty());
 
     }
 }
