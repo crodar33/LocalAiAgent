@@ -1,6 +1,7 @@
 package com.crodar.localaiagent.UI;
 
 import com.crodar.localaiagent.service.Assistant;
+import com.crodar.localaiagent.service.EditorTab;
 import com.crodar.localaiagent.settings.AIModelLinck;
 import com.crodar.localaiagent.settings.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
@@ -14,18 +15,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import javax.swing.DefaultComboBoxModel;
-import javax.swing.SwingUtilities;
-import javax.swing.text.BadLocationException;
-import javax.swing.text.Element;
-import javax.swing.text.html.HTMLDocument;
 import org.netbeans.api.settings.ConvertAsProperties;
 import org.openide.util.Exceptions;
 import org.openide.windows.TopComponent;
 import com.vladsch.flexmark.html.HtmlRenderer;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.data.MutableDataSet;
-import java.util.Map;
-import javax.swing.JScrollBar;
+import java.awt.BorderLayout;
+import javafx.application.Platform;
+import javafx.embed.swing.JFXPanel;
+import javafx.scene.Scene;
+import javafx.scene.web.WebView;
+import org.w3c.dom.Document;
 
 /**
  * Top component which displays something.
@@ -47,7 +48,6 @@ import javax.swing.JScrollBar;
 public class AgentControlTopComponent extends TopComponent {
 
     private OpenAiStreamingChatModel chatObject;
-    private final HTMLDocument doc;
     private Assistant assistant;
     private MessageWindowChatMemory chatMemory;
     private static final int MAX_CHAT_MESSAGE_MEMORY = 20;
@@ -59,6 +59,7 @@ public class AgentControlTopComponent extends TopComponent {
     private final StringBuilder responseBuffer = new StringBuilder();
     private final Object bufferLock = new Object();
     private final javax.swing.Timer renderTimer;
+    private WebView webView;
 
     public AgentControlTopComponent() {
         initComponents();
@@ -92,21 +93,27 @@ public class AgentControlTopComponent extends TopComponent {
             jRunButton.setEnabled(false);
         }
 
-        //jAgentResponse.setContentType("text/html");
-        InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui.html");
-        try {
-            String templateBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-            jAgentResponse.setText(templateBody);
-        } catch (IOException ex) {
-            jAgentResponse.setText("<html><body>Unable to load template</body></html>");
-            Exceptions.printStackTrace(ex);
-        }
-        doc = (HTMLDocument) jAgentResponse.getDocument();
+        jPanelWeb.setLayout(new BorderLayout());
+        final JFXPanel jfxPanel = new JFXPanel();
+        jPanelWeb.removeAll();
+        jPanelWeb.add(jfxPanel, BorderLayout.CENTER);
+        Platform.runLater(() -> {
+            try {
+                webView = new WebView();
+                jfxPanel.setScene(new Scene(webView));
+
+                InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui.html");
+
+                String templateBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                webView.getEngine().loadContent(templateBody);
+            } catch (Exception ex) {
+                webView.getEngine().loadContent("<html><body>Unable to load template</body></html>");
+                Exceptions.printStackTrace(ex);
+            }
+        });
 
         MutableDataSet options = new MutableDataSet();
-        // Экранируем любые сырые HTML-теги, которые могут быть в Markdown от LLM
         options.set(HtmlRenderer.ESCAPE_HTML, true);
-        // Можно также отключить распознавание HTML-блоков парсером
         options.set(Parser.HTML_BLOCK_PARSER, false);
 
         mmParser = Parser.builder(options).build();
@@ -124,25 +131,38 @@ public class AgentControlTopComponent extends TopComponent {
     private void initComponents() {
 
         jSplitPane1 = new javax.swing.JSplitPane();
-        jScrollPane3 = new javax.swing.JScrollPane();
-        jAgentResponse = new javax.swing.JEditorPane();
+        jPanelWeb = new javax.swing.JPanel();
+        jLabel1 = new javax.swing.JLabel();
         jPanel1 = new javax.swing.JPanel();
         jSelectedModel = new javax.swing.JComboBox<>();
         jRunButton = new javax.swing.JButton();
         jScrollPane2 = new javax.swing.JScrollPane();
         jUserRequest = new javax.swing.JTextArea();
+        jButton1 = new javax.swing.JButton();
 
-        jSplitPane1.setDividerLocation(200);
+        jSplitPane1.setDividerLocation(240);
         jSplitPane1.setOrientation(javax.swing.JSplitPane.VERTICAL_SPLIT);
 
-        jAgentResponse.setEditable(false);
-        jAgentResponse.setBackground(new java.awt.Color(255, 255, 255));
-        jAgentResponse.setContentType("text/html"); // NOI18N
-        jAgentResponse.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jAgentResponse.text")); // NOI18N
-        jAgentResponse.setDoubleBuffered(true);
-        jScrollPane3.setViewportView(jAgentResponse);
+        org.openide.awt.Mnemonics.setLocalizedText(jLabel1, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jLabel1.text")); // NOI18N
 
-        jSplitPane1.setLeftComponent(jScrollPane3);
+        javax.swing.GroupLayout jPanelWebLayout = new javax.swing.GroupLayout(jPanelWeb);
+        jPanelWeb.setLayout(jPanelWebLayout);
+        jPanelWebLayout.setHorizontalGroup(
+            jPanelWebLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(jPanelWebLayout.createSequentialGroup()
+                .addGap(174, 174, 174)
+                .addComponent(jLabel1)
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+        );
+        jPanelWebLayout.setVerticalGroup(
+            jPanelWebLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, jPanelWebLayout.createSequentialGroup()
+                .addContainerGap(120, Short.MAX_VALUE)
+                .addComponent(jLabel1)
+                .addGap(102, 102, 102))
+        );
+
+        jSplitPane1.setLeftComponent(jPanelWeb);
 
         org.openide.awt.Mnemonics.setLocalizedText(jRunButton, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text")); // NOI18N
         jRunButton.addActionListener(new java.awt.event.ActionListener() {
@@ -155,6 +175,13 @@ public class AgentControlTopComponent extends TopComponent {
         jUserRequest.setRows(5);
         jScrollPane2.setViewportView(jUserRequest);
 
+        org.openide.awt.Mnemonics.setLocalizedText(jButton1, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jButton1.text")); // NOI18N
+        jButton1.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                jButton1ActionPerformed(evt);
+            }
+        });
+
         javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
         jPanel1.setLayout(jPanel1Layout);
         jPanel1Layout.setHorizontalGroup(
@@ -163,21 +190,25 @@ public class AgentControlTopComponent extends TopComponent {
                 .addContainerGap()
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(jPanel1Layout.createSequentialGroup()
-                        .addComponent(jScrollPane2, javax.swing.GroupLayout.DEFAULT_SIZE, 310, Short.MAX_VALUE)
+                        .addComponent(jScrollPane2)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(jRunButton))
+                        .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
+                            .addComponent(jButton1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                            .addComponent(jRunButton, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
                     .addGroup(jPanel1Layout.createSequentialGroup()
                         .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(0, 0, Short.MAX_VALUE)))
+                        .addGap(0, 324, Short.MAX_VALUE)))
                 .addContainerGap())
         );
         jPanel1Layout.setVerticalGroup(
             jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(jPanel1Layout.createSequentialGroup()
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(jScrollPane2, javax.swing.GroupLayout.DEFAULT_SIZE, 249, Short.MAX_VALUE)
+                    .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 0, Short.MAX_VALUE)
                     .addGroup(jPanel1Layout.createSequentialGroup()
                         .addComponent(jRunButton)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addComponent(jButton1)
                         .addGap(0, 0, Short.MAX_VALUE)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -199,7 +230,7 @@ public class AgentControlTopComponent extends TopComponent {
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
-                .addComponent(jSplitPane1)
+                .addComponent(jSplitPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 379, Short.MAX_VALUE)
                 .addContainerGap())
         );
     }// </editor-fold>//GEN-END:initComponents
@@ -218,7 +249,7 @@ public class AgentControlTopComponent extends TopComponent {
 
     public void stopRendering() {
         renderTimer.stop();
-        flushBuffers();          // финальный рендер
+        flushBuffers();
     }
 
     public void appendThoughtToken(String token) {
@@ -235,41 +266,95 @@ public class AgentControlTopComponent extends TopComponent {
         }
     }
 
+    private static String toJsString(String s) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            switch (c) {
+                case '\\' ->
+                    sb.append("\\\\");
+                case '"' ->
+                    sb.append("\\\"");
+                case '\n' ->
+                    sb.append("\\n");
+                case '\r' ->
+                    sb.append("\\r");
+                case '\t' ->
+                    sb.append("\\t");
+                case '\u2028' ->
+                    sb.append("\\u2028");
+                case '\u2029' ->
+                    sb.append("\\u2029");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.append("\"").toString();
+    }
+
+    public void updateHtml(String message, int rowNumber) {
+        try {
+            String script;
+            if (message == null) {
+                return;
+            }
+            if (rowNumber > 0) {
+                String rowId = "responseRow_" + rowNumber;
+                script = "(function() {"
+                        + "  var row = document.getElementById('" + rowId + "');"
+                        + "  row.innerHTML = " + toJsString(message) + ";"
+                        + "})();";
+            } else {
+                script = "(function() {"
+                        + "  var row = document.getElementById('body');"
+                        + "  var div = document.createElement('div');"
+                        + "  div.innerHTML = " + toJsString(message) + ";"
+                        + "  row.appendChild(div);"
+                        + "})();";
+            }
+            webView.getEngine().executeScript(script);
+        } catch (Exception ex) {
+            Exceptions.printStackTrace(ex);
+        }
+    }
+
     public void flushBuffers() {
         String thougthMessage, tesponseMessage;
         synchronized (bufferLock) {
             thougthMessage = thoughtBuffer.toString();
             tesponseMessage = responseBuffer.toString();
         }
-        SwingUtilities.invokeLater(() -> {
-            Element row = doc.getElement("responseRow_" + rowAssigned);
+        Platform.runLater(() -> {
+            Document doc = webView.getEngine().getDocument();
+            org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
+
+            InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui_row.html");
+            String html;
             try {
-                JScrollBar bar = jScrollPane3.getVerticalScrollBar();
-                boolean wasAtBottom = bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 10;
-                if (!thougthMessage.isEmpty()) {
-                    String html = htmlRenderer.render(mmParser.parse(thougthMessage));
-                    doc.setInnerHTML(row.getElement(0), html);
-                }
-                if (!tesponseMessage.isEmpty()) {
-                    String html = htmlRenderer.render(mmParser.parse(tesponseMessage));
-                    doc.setInnerHTML(row.getElement(1), html);
-                }
-                if (wasAtBottom) {
-                    jAgentResponse.setCaretPosition(jAgentResponse.getDocument().getLength());
-                }
-            } catch (BadLocationException | IOException ex) {
+                html = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                html = html.replace("{{thoughtHTML}}", htmlRenderer.render(mmParser.parse(thougthMessage)))
+                        .replace("{{messageHTML}}", htmlRenderer.render(mmParser.parse(tesponseMessage)))
+                        .replace("{{tokenUsed}}", "0")
+                        .replace("{{executeTime}}", "0");
+                updateHtml(html, rowAssigned);
+            } catch (IOException ex) {
                 Exceptions.printStackTrace(ex);
             }
         });
     }
 
     public void setErrorMessage(String message) {
-        SwingUtilities.invokeLater(() -> {
-            Element row = doc.getElement("responseRow_" + rowAssigned);
+        Platform.runLater(() -> {
+            Document doc = webView.getEngine().getDocument();
+            org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
             try {
-                String html = htmlRenderer.render(mmParser.parse(message));
-                doc.insertBeforeEnd(row, "<div class='error'>" + html + "</div>");
-            } catch (BadLocationException | IOException ex) {
+                String html = "<div class='error'>" + htmlRenderer.render(mmParser.parse(message)) + "</div>";
+                updateHtml(html, rowAssigned);
+            } catch (Exception ex) {
                 Exceptions.printStackTrace(ex);
             }
         });
@@ -277,16 +362,13 @@ public class AgentControlTopComponent extends TopComponent {
 
     public int reserveRow() {
         rowAssigned++;
-        SwingUtilities.invokeLater(() -> {
-            Element body = doc.getElement("body");
-            try {
-                doc.insertBeforeEnd(body, "<div class='aRow' id='responseRow_" + rowAssigned
-                        + "'><div class='thought'><span></span></div>"
-                        + "<div class='message'><span></span></div>"
-                        + "</div>");
-            } catch (BadLocationException | IOException ex) {
-                Exceptions.printStackTrace(ex);
-            }
+        Platform.runLater(() -> {
+            Document doc = webView.getEngine().getDocument();
+            org.w3c.dom.Element body = doc.getElementById("body");
+            org.w3c.dom.Element div = doc.createElement("div");
+            div.setAttribute("class", "aRow");
+            div.setAttribute("id", "responseRow_" + rowAssigned);
+            body.appendChild(div);
         });
         return rowAssigned;
     }
@@ -304,6 +386,7 @@ public class AgentControlTopComponent extends TopComponent {
 
     private void jRunButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRunButtonActionPerformed
         if (jUserRequest.getText().isEmpty()) {
+            setErrorMessage("Empty prompt");
             return;
         }
         sendUILock();
@@ -338,12 +421,24 @@ public class AgentControlTopComponent extends TopComponent {
         }, "agent-streamer").start();
     }//GEN-LAST:event_jRunButtonActionPerformed
 
+    private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
+        Platform.runLater(() -> {
+            try {
+                String html = (String) webView.getEngine().executeScript("document.documentElement.outerHTML");
+                EditorTab.opentNewTab(html);
+            } catch (IOException ex) {
+                Exceptions.printStackTrace(ex);
+            }
+        });
+    }//GEN-LAST:event_jButton1ActionPerformed
+
     // Variables declaration - do not modify//GEN-BEGIN:variables
-    private javax.swing.JEditorPane jAgentResponse;
+    private javax.swing.JButton jButton1;
+    private javax.swing.JLabel jLabel1;
     private javax.swing.JPanel jPanel1;
+    private javax.swing.JPanel jPanelWeb;
     public javax.swing.JButton jRunButton;
     private javax.swing.JScrollPane jScrollPane2;
-    private javax.swing.JScrollPane jScrollPane3;
     private javax.swing.JComboBox<AIModelLinck> jSelectedModel;
     private javax.swing.JSplitPane jSplitPane1;
     public javax.swing.JTextArea jUserRequest;

@@ -5,7 +5,7 @@
             .aRow {
                 border: 1px solid gray;
                 padding: 5px;
-                margin: 5px;
+                margin: 5px 5px 15px 5px;
             }
             .aRow > div {
                 text-align: left;
@@ -19,13 +19,18 @@
             .error {
                 color: red;
             }
+            .aRow .statisitic {
+                float: right;
+                padding: 2px 0px;
+                font-size: 0.8em;
+            }
+            .aRow .statisitic span {
+                padding: 0px 5px;
+                background-color: lightgray;
+            }
         </style>
     </head>
     <body id='body'>
-        <div class='aRow' id='responseRow_test' style="display: none">
-            <div class='thought'>123</div>
-            <div class='message'>321</div>
-            <div class='error'>433</div>
-        </div>
+        <!-- <ui_row_wraper><ui_row/></ui_row_wraper> -->
     </body>
 </html>
