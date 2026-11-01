@@ -69,9 +69,6 @@ public class HtmlModivfer implements NodeRenderer {
         html.tag("a", Map.of("class", "ico", "href", "action://open", "title", "Open in editor"));
         html.raw("&#128449;");
         html.tag("/a");
-        html.tag("a", Map.of("class", "ico", "href", "action://run", "title", "Run"));
-        html.raw("&#9654;");
-        html.tag("/a");
         html.tag("/div");
 
         html.tag("pre");

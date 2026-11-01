@@ -15,6 +15,13 @@
  */
 package com.crodar.localaiagent.service;
 
+import static java.awt.SystemColor.text;
+import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.StringSelection;
+import java.io.IOException;
+import org.openide.util.Exceptions;
+
 /**
  *
  * @author Danil
@@ -26,16 +33,23 @@ public class ActionBridge {
             case "copy" ->
                 copyToClipboard(code);
             case "open" ->
-                openInEditor(code);
+                openInEditor(code, language);
             case "run" ->
                 runAction(code);
         }
     }
 
     public void copyToClipboard(String code) {
+        Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();
+        cb.setContents(new StringSelection(code), null);
     }
 
-    public void openInEditor(String code) {
+    public void openInEditor(String code, String language) {
+        try {
+            EditorTab.opentNewTab(code, language);
+        } catch (IOException ex) {
+            Exceptions.printStackTrace(ex);
+        }
     }
 
     public void runAction(String actionUrl) {

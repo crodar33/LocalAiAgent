@@ -15,7 +15,9 @@
  */
 package com.crodar.localaiagent.service;
 
+import dev.langchain4j.service.AiServiceStreamingEvent;
 import dev.langchain4j.service.TokenStream;
+import java.util.concurrent.Flow;
 
 /**
  *
@@ -24,4 +26,5 @@ import dev.langchain4j.service.TokenStream;
 public interface Assistant {
 
     TokenStream chat(String userMessage);
+    Flow.Publisher<AiServiceStreamingEvent> chatFlow(String userMessage);
 }

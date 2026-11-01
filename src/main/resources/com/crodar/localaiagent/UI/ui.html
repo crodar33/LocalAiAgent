@@ -109,16 +109,17 @@
         </style>
         <script>
             document.addEventListener('click', (e) => {
-                const btn = e.target.closest('.ico');
-                if (!btn)
+                const btn = e.target.closest(".ico");
+                const action = (btn.href.match(/action:\/\/(\w+)/) || [])[1] || '';
+                if (action !== '') {
+                    e.preventDefault();
+                }
+                const codeBlock = btn.closest(".code-block");
+                const code = codeBlock.querySelector("code");
+                if (!code)
                     return;
-
-                const codeEl = btn.closest('code').querySelector('.ai-code-content');
-                const code = codeEl ? codeEl.textContent : '';
-                const lang = (btn.closest('code').className.match(/language-(\w+)/) || [])[1] || '';
-
-                // javaBridge — объект, зарегистрированный через JSObject.setMember()
-                javaBridge.handleAction(btn.dataset.action, code, lang);
+                const lang = (code.className.match(/language-(\w+)/) || [])[1] || '';
+                javaBridge.handleAction(action, code.textContent, lang);
             });
         </script>
     </head>

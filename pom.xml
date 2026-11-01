@@ -108,17 +108,17 @@
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j</artifactId>
-            <version>1.18.0</version>
+            <version>${langchain4j.version}</version>
         </dependency>
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-ollama</artifactId>
-            <version>1.18.0</version>
+            <version>${langchain4j.version}</version>
         </dependency>
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-open-ai</artifactId>
-            <version>1.18.0</version>
+            <version>${langchain4j.version}</version>
         </dependency>
         <dependency>
             <groupId>org.netbeans.api</groupId>
@@ -207,6 +207,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <excluded.groups>manual</excluded.groups>
         <javafx.version>21.0.12</javafx.version>
+        <langchain4j.version>1.20.0</langchain4j.version>
         <commonmark.version>0.30.1</commonmark.version>
         <openide.version>RELEASE300</openide.version>
     </properties>

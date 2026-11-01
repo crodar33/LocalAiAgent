@@ -1,5 +1,6 @@
 package com.crodar.localaiagent.UI;
 
+import com.crodar.localaiagent.service.ActionBridge;
 import com.crodar.localaiagent.service.Assistant;
 import com.crodar.localaiagent.service.EditorTab;
 import com.crodar.localaiagent.service.HtmlRender;
@@ -7,11 +8,9 @@ import com.crodar.localaiagent.settings.AIModelLinck;
 import com.crodar.localaiagent.settings.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
-import dev.langchain4j.model.chat.response.ChatResponse;
-import dev.langchain4j.model.chat.response.PartialThinking;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
+import dev.langchain4j.service.AiServiceStreamingEvent;
 import dev.langchain4j.service.AiServices;
-import dev.langchain4j.service.TokenStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -20,12 +19,14 @@ import org.netbeans.api.settings.ConvertAsProperties;
 import org.openide.util.Exceptions;
 import org.openide.windows.TopComponent;
 import java.awt.BorderLayout;
+import java.util.concurrent.Flow;
 import javafx.application.Platform;
+import javafx.concurrent.Worker;
 import javafx.embed.swing.JFXPanel;
 import javafx.scene.Scene;
 import javafx.scene.web.WebView;
+import netscape.javascript.JSObject;
 import org.w3c.dom.Document;
-import javafx.scene.text.Font;
 
 /**
  * Top component which displays something.
@@ -52,14 +53,19 @@ public class AgentControlTopComponent extends TopComponent {
     private static final int MAX_CHAT_MESSAGE_MEMORY = 20;
     private int rowAssigned = 0;
 
-    private final StringBuilder thoughtBuffer = new StringBuilder();
-    private final StringBuilder responseBuffer = new StringBuilder();
-    private final Object bufferLock = new Object();
+    protected final StringBuilder thoughtBuffer = new StringBuilder();
+    protected final StringBuilder responseBuffer = new StringBuilder();
+    protected final Object bufferLock = new Object();
     private final javax.swing.Timer renderTimer;
     private WebView webView;
     private final HtmlRender htmlRender;
-    private String lastUserMessage;
-    private Thread llmStreamer;
+    private String lastUserMessage = "";
+    private Flow.Subscription lastSubscription;
+
+    static {
+        Platform.setImplicitExit(false);
+    }
+    private final ActionBridge ideActionBridge;
 
     public AgentControlTopComponent() {
         initComponents();
@@ -97,6 +103,7 @@ public class AgentControlTopComponent extends TopComponent {
         final JFXPanel jfxPanel = new JFXPanel();
         jPanelWeb.removeAll();
         jPanelWeb.add(jfxPanel, BorderLayout.CENTER);
+        ideActionBridge = new ActionBridge();
         Platform.runLater(() -> {
             try {
                 webView = new WebView();
@@ -106,12 +113,16 @@ public class AgentControlTopComponent extends TopComponent {
 
                 String templateBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
                 webView.getEngine().loadContent(templateBody);
-            } catch (Exception ex) {
+                webView.getEngine().getLoadWorker().stateProperty().addListener((obs, oldState, newState) -> {
+                    if (newState == Worker.State.SUCCEEDED) {
+                        JSObject window = (JSObject) webView.getEngine().executeScript("window");
+                        window.setMember("javaBridge", ideActionBridge);
+                    }
+                });
+            } catch (IOException ex) {
                 webView.getEngine().loadContent("<html><body>Unable to load template</body></html>");
                 Exceptions.printStackTrace(ex);
             }
-            System.out.println("Avilable fonts:");
-            Font.getFamilies().forEach(System.out::println);
         });
 
         htmlRender = new HtmlRender();
@@ -247,20 +258,10 @@ public class AgentControlTopComponent extends TopComponent {
     public void stopRendering() {
         renderTimer.stop();
         flushBuffers();
-    }
-
-    public void appendThoughtToken(String token) {
-        synchronized (bufferLock) {
-            thoughtBuffer.append(token);
-            //System.out.println("Append thought: " + token);
+        if (lastSubscription != null) {
+            lastSubscription.cancel();
         }
-    }
-
-    public void appendResponseToken(String token) {
-        synchronized (bufferLock) {
-            responseBuffer.append(token);
-            //System.out.println(System.currentTimeMillis() + " Append response: " + token);
-        }
+        lastSubscription = null;
     }
 
     private static String toJsString(String s) {
@@ -320,11 +321,18 @@ public class AgentControlTopComponent extends TopComponent {
     }
 
     public void flushBuffers() {
-        String thougthMessage, tesponseMessage;
+        String thougthMessage, responseMessage;
         synchronized (bufferLock) {
             thougthMessage = thoughtBuffer.toString();
-            tesponseMessage = responseBuffer.toString();
+            responseMessage = responseBuffer.toString();
         }
+        if (!thougthMessage.isEmpty() || !responseMessage.isEmpty()) {
+            updateUiMessage(thougthMessage, responseMessage);
+        }
+
+    }
+
+    public void updateUiMessage(String thougthMessage, String responseMessage) {
         Platform.runLater(() -> {
             Document doc = webView.getEngine().getDocument();
             if (doc == null) {
@@ -338,7 +346,7 @@ public class AgentControlTopComponent extends TopComponent {
                 html = new String(is.readAllBytes(), StandardCharsets.UTF_8);
                 html = html.replace("{{thoughtHTML}}", htmlRender.toHtml(thougthMessage))
                         .replace("{{userMessage}}", lastUserMessage)
-                        .replace("{{messageHTML}}", htmlRender.toHtml(tesponseMessage))
+                        .replace("{{messageHTML}}", htmlRender.toHtml(responseMessage))
                         .replace("{{tokenUsed}}", "0")
                         .replace("{{executeTime}}", "0");
                 updateHtml(html, rowAssigned);
@@ -398,33 +406,47 @@ public class AgentControlTopComponent extends TopComponent {
         this.reserveRow();
         lastUserMessage = jUserRequest.getText();
         startRendering();
-        llmStreamer = new Thread(() -> {
-            try {
-                TokenStream tokenStream = assistant.chat(lastUserMessage);
-                tokenStream.onPartialThinking((PartialThinking response) -> this.appendThoughtToken(response.text()));
-                //tokenStream.onPartialThinkingWithContext((PartialThinking response, PartialThinkingContext contex) -> this.appendThoughtMessage(response.text()));
-                tokenStream.onPartialResponse((String partialResponse) -> this.appendResponseToken(partialResponse));
-                //tokenStream.onPartialResponseWithContext((PartialResponse partialResponse, PartialResponseContext contex) -> this.appendResponseMessage(partialResponse.text()));
-                tokenStream.onCompleteResponse((ChatResponse response) -> {
-                    this.senUIUnLock();
-                });
-                tokenStream.onError((Throwable error) -> {
-                    System.err.println(error.getMessage());
-                    setErrorMessage("Some error");
-                    setErrorMessage(error.getMessage());
-                    this.senUIUnLock();
-                });
 
-                tokenStream.start();
-            } catch (RuntimeException ex) {
+        assistant.chatFlow(lastUserMessage).subscribe(new Flow.Subscriber<>() {
+            @Override
+            public void onSubscribe(Flow.Subscription subscription) {
+                lastSubscription = subscription;
+                subscription.request(Long.MAX_VALUE);
+            }
+
+            @Override
+            public void onNext(AiServiceStreamingEvent item) {
+                switch (item) {
+                    case AiServiceStreamingEvent.PartialResponseEvent partila -> {
+                        synchronized (bufferLock) {
+                            responseBuffer.append(partila.partialResponse().text());
+                        }
+                    }
+                    case AiServiceStreamingEvent.PartialThinkingEvent partila -> {
+                        synchronized (bufferLock) {
+                            responseBuffer.append(partila.partialThinking().text());
+                        }
+                    }
+                    default -> {
+                    }
+                }
+            }
+
+            @Override
+
+            public void onError(Throwable throwable) {
+                System.err.println(throwable.getMessage());
                 setErrorMessage("Some error");
-                setErrorMessage(ex.getMessage());
-                Exceptions.printStackTrace(ex);
+                setErrorMessage(throwable.getMessage());
                 senUIUnLock();
             }
 
-        }, "agent-streamer");
-        llmStreamer.start();
+            @Override
+            public void onComplete() {
+                senUIUnLock();
+            }
+        });
+        updateUiMessage("", "");
     }//GEN-LAST:event_jRunButtonActionPerformed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
@@ -457,7 +479,6 @@ public class AgentControlTopComponent extends TopComponent {
 
     @Override
     public void componentClosed() {
-        llmStreamer.interrupt();
         stopRendering();
     }
 

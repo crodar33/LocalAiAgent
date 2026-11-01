@@ -38,17 +38,19 @@ public class AgentControlTopComponentTest extends ForTest {
     static class TestableComponent extends AgentControlTopComponent {
 
         final CountDownLatch responseLatch = new CountDownLatch(1);
-        final AtomicReference<String> lastMessage = new AtomicReference<>();
+        String lastMessage;
         final AtomicReference<Throwable> lastError = new AtomicReference<>();
 
         @Override
-        public void appendResponseToken(String message) {
-            lastMessage.set(message);
-            try {
-                super.appendResponseToken(message);
-            } finally {
+        public void flushBuffers() {
+
+            synchronized (bufferLock) {
+                lastMessage = responseBuffer.toString();
+            }
+            if (lastMessage.length() > 0) {
                 responseLatch.countDown();
             }
+            super.flushBuffers();
         }
     }
 
@@ -72,8 +74,8 @@ public class AgentControlTopComponentTest extends ForTest {
         instance.jRunButton.doClick();
 
         boolean arrived = instance.responseLatch.await(DEFAULT_TIMEOUT, TimeUnit.SECONDS);
-        assertNotNull(instance.lastMessage.get());
-        assertFalse(instance.lastMessage.get().isEmpty());
+        assertNotNull(instance.lastMessage);
+        assertFalse(instance.lastMessage.isEmpty());
 
     }
 
