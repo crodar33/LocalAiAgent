@@ -2,6 +2,7 @@ package com.crodar.localaiagent.UI;
 
 import com.crodar.localaiagent.service.Assistant;
 import com.crodar.localaiagent.service.EditorTab;
+import com.crodar.localaiagent.service.HtmlRender;
 import com.crodar.localaiagent.settings.AIModelLinck;
 import com.crodar.localaiagent.settings.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
@@ -18,15 +19,13 @@ import javax.swing.DefaultComboBoxModel;
 import org.netbeans.api.settings.ConvertAsProperties;
 import org.openide.util.Exceptions;
 import org.openide.windows.TopComponent;
-import com.vladsch.flexmark.html.HtmlRenderer;
-import com.vladsch.flexmark.parser.Parser;
-import com.vladsch.flexmark.util.data.MutableDataSet;
 import java.awt.BorderLayout;
 import javafx.application.Platform;
 import javafx.embed.swing.JFXPanel;
 import javafx.scene.Scene;
 import javafx.scene.web.WebView;
 import org.w3c.dom.Document;
+import javafx.scene.text.Font;
 
 /**
  * Top component which displays something.
@@ -52,14 +51,15 @@ public class AgentControlTopComponent extends TopComponent {
     private MessageWindowChatMemory chatMemory;
     private static final int MAX_CHAT_MESSAGE_MEMORY = 20;
     private int rowAssigned = 0;
-    private final Parser mmParser;
-    private final HtmlRenderer htmlRenderer;
 
     private final StringBuilder thoughtBuffer = new StringBuilder();
     private final StringBuilder responseBuffer = new StringBuilder();
     private final Object bufferLock = new Object();
     private final javax.swing.Timer renderTimer;
     private WebView webView;
+    private final HtmlRender htmlRender;
+    private String lastUserMessage;
+    private Thread llmStreamer;
 
     public AgentControlTopComponent() {
         initComponents();
@@ -110,14 +110,11 @@ public class AgentControlTopComponent extends TopComponent {
                 webView.getEngine().loadContent("<html><body>Unable to load template</body></html>");
                 Exceptions.printStackTrace(ex);
             }
+            System.out.println("Avilable fonts:");
+            Font.getFamilies().forEach(System.out::println);
         });
 
-        MutableDataSet options = new MutableDataSet();
-        options.set(HtmlRenderer.ESCAPE_HTML, true);
-        options.set(Parser.HTML_BLOCK_PARSER, false);
-
-        mmParser = Parser.builder(options).build();
-        htmlRenderer = HtmlRenderer.builder(options).build();
+        htmlRender = new HtmlRender();
 
         renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
         renderTimer.setCoalesce(true);
@@ -330,14 +327,18 @@ public class AgentControlTopComponent extends TopComponent {
         }
         Platform.runLater(() -> {
             Document doc = webView.getEngine().getDocument();
+            if (doc == null) {
+                return;
+            }
             org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
 
             InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui_row.html");
             String html;
             try {
                 html = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-                html = html.replace("{{thoughtHTML}}", htmlRenderer.render(mmParser.parse(thougthMessage)))
-                        .replace("{{messageHTML}}", htmlRenderer.render(mmParser.parse(tesponseMessage)))
+                html = html.replace("{{thoughtHTML}}", htmlRender.toHtml(thougthMessage))
+                        .replace("{{userMessage}}", lastUserMessage)
+                        .replace("{{messageHTML}}", htmlRender.toHtml(tesponseMessage))
                         .replace("{{tokenUsed}}", "0")
                         .replace("{{executeTime}}", "0");
                 updateHtml(html, rowAssigned);
@@ -352,7 +353,7 @@ public class AgentControlTopComponent extends TopComponent {
             Document doc = webView.getEngine().getDocument();
             org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
             try {
-                String html = "<div class='error'>" + htmlRenderer.render(mmParser.parse(message)) + "</div>";
+                String html = "<div class='error'>" + htmlRender.toHtml(message) + "</div>";
                 updateHtml(html, rowAssigned);
             } catch (Exception ex) {
                 Exceptions.printStackTrace(ex);
@@ -363,12 +364,16 @@ public class AgentControlTopComponent extends TopComponent {
     public int reserveRow() {
         rowAssigned++;
         Platform.runLater(() -> {
-            Document doc = webView.getEngine().getDocument();
-            org.w3c.dom.Element body = doc.getElementById("body");
-            org.w3c.dom.Element div = doc.createElement("div");
-            div.setAttribute("class", "aRow");
-            div.setAttribute("id", "responseRow_" + rowAssigned);
-            body.appendChild(div);
+            InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui_row_wrapper .html");
+            String html;
+            try {
+                html = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                html = html.replace("{{RowNamber}}", String.valueOf(rowAssigned))
+                        .replace("{{RowData}}", "");
+                updateHtml(html, 0);
+            } catch (IOException ex) {
+                Exceptions.printStackTrace(ex);
+            }
         });
         return rowAssigned;
     }
@@ -391,11 +396,11 @@ public class AgentControlTopComponent extends TopComponent {
         }
         sendUILock();
         this.reserveRow();
-        final String userRequest = jUserRequest.getText();
+        lastUserMessage = jUserRequest.getText();
         startRendering();
-        new Thread(() -> {
+        llmStreamer = new Thread(() -> {
             try {
-                TokenStream tokenStream = assistant.chat(userRequest);
+                TokenStream tokenStream = assistant.chat(lastUserMessage);
                 tokenStream.onPartialThinking((PartialThinking response) -> this.appendThoughtToken(response.text()));
                 //tokenStream.onPartialThinkingWithContext((PartialThinking response, PartialThinkingContext contex) -> this.appendThoughtMessage(response.text()));
                 tokenStream.onPartialResponse((String partialResponse) -> this.appendResponseToken(partialResponse));
@@ -418,7 +423,8 @@ public class AgentControlTopComponent extends TopComponent {
                 senUIUnLock();
             }
 
-        }, "agent-streamer").start();
+        }, "agent-streamer");
+        llmStreamer.start();
     }//GEN-LAST:event_jRunButtonActionPerformed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
@@ -451,6 +457,7 @@ public class AgentControlTopComponent extends TopComponent {
 
     @Override
     public void componentClosed() {
+        llmStreamer.interrupt();
         stopRendering();
     }
 

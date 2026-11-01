@@ -1,11 +1,22 @@
 <html>
     <head>
         <title>Agent</title>
+        <meta charset="utf-8">
         <style>
+            html, body {
+                margin: 0px;
+                padding: 0px;
+                width: 100%;
+            }
+            body {
+                font-family: "DejaVu Sans", "Segoe UI", "Noto Sans Symbols 2", sans-serif;
+            }
             .aRow {
                 border: 1px solid gray;
                 padding: 5px;
-                margin: 5px 5px 15px 5px;
+                margin: 5px 25px 15px 5px;
+                box-sizing: border-box;
+                overflow-wrap: anywhere;
             }
             .aRow > div {
                 text-align: left;
@@ -28,7 +39,88 @@
                 padding: 0px 5px;
                 background-color: lightgray;
             }
+            p, ol, ul {
+                margin: 5px 5px 15px 10px;
+            }
+            h1, h2, h3, h4 {
+                margin: 5px 5px 5px 10px;
+            }
+            blockquote, code {
+                border: 1px solid #CCC;
+                background-color: #EEE;
+                box-sizing: border-box;
+            }
+            blockquote {
+                margin: 10px;
+                padding: 5px;
+            }
+            pre, code {
+                font-family: "DejaVu Sans Mono", "Consolas", "Noto Sans Mono", monospace;
+            }
+            pre {
+                box-sizing: border-box;
+                max-width: calc(100% - 10px);
+            }
+            code.multiline {
+                display: block;
+                margin: 5px;
+                padding: 5px;
+                overflow-x: auto;
+                max-width: 100%;
+            }
+            code.inline {
+                display: inline-block;
+                margin: 0;
+                padding: 0;
+            }
+            table thead tr {
+                background-color: #CCC;
+            }
+            table {
+                width: 100%;
+                margin: 10px 0px;
+                border-spacing: initial;
+            }
+            table tbody tr:nth-child(odd) {
+
+                background-color: #F5FEFE;
+            }
+            table td {
+                padding: 3px;
+            }
+            .ico {
+                font-size: 20px;
+                font: monospace;
+                cursor: pointer;
+                text-decoration: none;
+            }
+            .code-block {
+                overflow: hidden;
+                box-sizing: border-box;
+            }
+            .code-block .ico-list {
+                background-color: #DDD;
+                padding: 3px;
+                border-radius: 0px 0px 0px 10px;
+                position: absolute;
+                right: 35px;
+                margin-top: 18px;
+            }
         </style>
+        <script>
+            document.addEventListener('click', (e) => {
+                const btn = e.target.closest('.ico');
+                if (!btn)
+                    return;
+
+                const codeEl = btn.closest('code').querySelector('.ai-code-content');
+                const code = codeEl ? codeEl.textContent : '';
+                const lang = (btn.closest('code').className.match(/language-(\w+)/) || [])[1] || '';
+
+                // javaBridge — объект, зарегистрированный через JSObject.setMember()
+                javaBridge.handleAction(btn.dataset.action, code, lang);
+            });
+        </script>
     </head>
     <body id='body'>
         <!-- <ui_row_wraper><ui_row/></ui_row_wraper> -->

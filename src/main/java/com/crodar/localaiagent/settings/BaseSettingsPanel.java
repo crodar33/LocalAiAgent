@@ -88,7 +88,9 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
 
     void store() {
         SettingsProvider.saveSystemMessage(jSystemMessage.getText());
-        SettingsProvider.saveDefaultModel((AIModelLinck) jDefaultModel.getSelectedItem());
+        if (jDefaultModel.getSelectedItem() != null) {
+            SettingsProvider.saveDefaultModel((AIModelLinck) jDefaultModel.getSelectedItem());
+        }
     }
 
     boolean valid() {
