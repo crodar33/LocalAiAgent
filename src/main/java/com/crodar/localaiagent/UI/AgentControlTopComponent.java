@@ -19,13 +19,29 @@ import org.netbeans.api.settings.ConvertAsProperties;
 import org.openide.util.Exceptions;
 import org.openide.windows.TopComponent;
 import java.awt.BorderLayout;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.Transferable;
+import java.awt.dnd.DnDConstants;
+import java.awt.dnd.DropTarget;
+import java.awt.dnd.DropTargetAdapter;
+import java.awt.dnd.DropTargetDragEvent;
+import java.awt.dnd.DropTargetDropEvent;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
 import java.util.concurrent.Flow;
 import javafx.application.Platform;
 import javafx.concurrent.Worker;
 import javafx.embed.swing.JFXPanel;
 import javafx.scene.Scene;
 import javafx.scene.web.WebView;
+import javax.swing.DefaultListModel;
+import javax.swing.TransferHandler;
 import netscape.javascript.JSObject;
+import org.openide.filesystems.FileObject;
+import org.openide.filesystems.FileUtil;
+import org.openide.loaders.DataObject;
 import org.w3c.dom.Document;
 
 /**
@@ -56,79 +72,28 @@ public class AgentControlTopComponent extends TopComponent {
     protected final StringBuilder thoughtBuffer = new StringBuilder();
     protected final StringBuilder responseBuffer = new StringBuilder();
     protected final Object bufferLock = new Object();
-    private final javax.swing.Timer renderTimer;
+    private final javax.swing.Timer renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
     private WebView webView;
-    private final HtmlRender htmlRender;
+    private final HtmlRender htmlRender = new HtmlRender();
     private String lastUserMessage = "";
     private Flow.Subscription lastSubscription;
+    private final List<FileObject> contextFiles = new ArrayList<>();
+    private final ActionBridge ideActionBridge = new ActionBridge();
+    private final DefaultListModel<FileObject> addedFiles = new DefaultListModel<>();
 
     static {
         Platform.setImplicitExit(false);
     }
-    private final ActionBridge ideActionBridge;
 
     public AgentControlTopComponent() {
         initComponents();
         setName(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "CTL_AgentControlTopComponent"));
         setToolTipText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "HINT_AgentControlTopComponent"));
-        /* set default model */
-        var aiModels = SettingsProvider.getFlatModelsList();
-        var modelsList = (DefaultComboBoxModel<AIModelLinck>) jSelectedModel.getModel();
-        modelsList.removeAllElements();
-        var lastDefaultModel = SettingsProvider.getDefaultModelName();
-        for (var modelObj : aiModels) {
-            modelsList.addElement(modelObj);
-            if (lastDefaultModel.equals(modelObj.toString())) {
-                jSelectedModel.setSelectedItem(modelObj);
-                chatObject = OpenAiStreamingChatModel.builder()
-                        .apiKey((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_API_KEY))
-                        .baseUrl((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_URL))
-                        .modelName(modelObj.getModelName())
-                        .logRequests(true)
-                        .logResponses(true)
-                        .build();
-                chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
-                assistant = AiServices.builder(Assistant.class)
-                        .streamingChatModel(chatObject)
-                        .chatMemory(chatMemory)
-                        .systemMessage(SettingsProvider.getSystemMessage())
-                        .build();
-            }
-        }
-        if (assistant == null) {
-            jRunButton.setEnabled(false);
-        }
-
-        jPanelWeb.setLayout(new BorderLayout());
-        final JFXPanel jfxPanel = new JFXPanel();
-        jPanelWeb.removeAll();
-        jPanelWeb.add(jfxPanel, BorderLayout.CENTER);
-        ideActionBridge = new ActionBridge();
-        Platform.runLater(() -> {
-            try {
-                webView = new WebView();
-                jfxPanel.setScene(new Scene(webView));
-
-                InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui.html");
-
-                String templateBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-                webView.getEngine().loadContent(templateBody);
-                webView.getEngine().getLoadWorker().stateProperty().addListener((obs, oldState, newState) -> {
-                    if (newState == Worker.State.SUCCEEDED) {
-                        JSObject window = (JSObject) webView.getEngine().executeScript("window");
-                        window.setMember("javaBridge", ideActionBridge);
-                    }
-                });
-            } catch (IOException ex) {
-                webView.getEngine().loadContent("<html><body>Unable to load template</body></html>");
-                Exceptions.printStackTrace(ex);
-            }
-        });
-
-        htmlRender = new HtmlRender();
-
-        renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
+        initAiModel();
         renderTimer.setCoalesce(true);
+        initResponseRender();
+        initDAD();
+        jFilesPanel.setVisible(false);
     }
 
     /**
@@ -143,9 +108,18 @@ public class AgentControlTopComponent extends TopComponent {
         jLabel1 = new javax.swing.JLabel();
         jPanel1 = new javax.swing.JPanel();
         jSelectedModel = new javax.swing.JComboBox<>();
-        jRunButton = new javax.swing.JButton();
         jScrollPane2 = new javax.swing.JScrollPane();
         jUserRequest = new javax.swing.JTextArea();
+        jComboBox1 = new javax.swing.JComboBox<>();
+        label1 = new java.awt.Label();
+        label2 = new java.awt.Label();
+        label3 = new java.awt.Label();
+        jFilesPanel = new javax.swing.JPanel();
+        label4 = new java.awt.Label();
+        jScrollPane1 = new javax.swing.JScrollPane();
+        JAddedFilesList = new javax.swing.JList<>();
+        jPanel3 = new javax.swing.JPanel();
+        jRunButton = new javax.swing.JButton();
         jButton1 = new javax.swing.JButton();
 
         jSplitPane1.setDividerLocation(240);
@@ -158,19 +132,54 @@ public class AgentControlTopComponent extends TopComponent {
         jPanelWebLayout.setHorizontalGroup(
             jPanelWebLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(jPanelWebLayout.createSequentialGroup()
-                .addGap(174, 174, 174)
+                .addGap(162, 162, 162)
                 .addComponent(jLabel1)
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                .addContainerGap(141, Short.MAX_VALUE))
         );
         jPanelWebLayout.setVerticalGroup(
             jPanelWebLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, jPanelWebLayout.createSequentialGroup()
-                .addContainerGap(120, Short.MAX_VALUE)
+            .addGroup(jPanelWebLayout.createSequentialGroup()
+                .addGap(54, 54, 54)
                 .addComponent(jLabel1)
-                .addGap(102, 102, 102))
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
 
         jSplitPane1.setLeftComponent(jPanelWeb);
+
+        jUserRequest.setColumns(20);
+        jUserRequest.setRows(5);
+        jScrollPane2.setViewportView(jUserRequest);
+
+        jComboBox1.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Item 1", "Item 2", "Item 3", "Item 4" }));
+
+        label1.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label1.text")); // NOI18N
+
+        label2.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label2.text")); // NOI18N
+
+        label3.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label3.text")); // NOI18N
+
+        label4.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label4.text")); // NOI18N
+
+        JAddedFilesList.setModel(addedFiles);
+        jScrollPane1.setViewportView(JAddedFilesList);
+
+        javax.swing.GroupLayout jFilesPanelLayout = new javax.swing.GroupLayout(jFilesPanel);
+        jFilesPanel.setLayout(jFilesPanelLayout);
+        jFilesPanelLayout.setHorizontalGroup(
+            jFilesPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(jFilesPanelLayout.createSequentialGroup()
+                .addComponent(label4, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(0, 90, Short.MAX_VALUE))
+            .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 119, Short.MAX_VALUE)
+        );
+        jFilesPanelLayout.setVerticalGroup(
+            jFilesPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(jFilesPanelLayout.createSequentialGroup()
+                .addComponent(label4, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 193, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addContainerGap(42, Short.MAX_VALUE))
+        );
 
         org.openide.awt.Mnemonics.setLocalizedText(jRunButton, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text")); // NOI18N
         jRunButton.addActionListener(new java.awt.event.ActionListener() {
@@ -179,16 +188,33 @@ public class AgentControlTopComponent extends TopComponent {
             }
         });
 
-        jUserRequest.setColumns(20);
-        jUserRequest.setRows(5);
-        jScrollPane2.setViewportView(jUserRequest);
-
         org.openide.awt.Mnemonics.setLocalizedText(jButton1, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jButton1.text")); // NOI18N
         jButton1.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 jButton1ActionPerformed(evt);
             }
         });
+
+        javax.swing.GroupLayout jPanel3Layout = new javax.swing.GroupLayout(jPanel3);
+        jPanel3.setLayout(jPanel3Layout);
+        jPanel3Layout.setHorizontalGroup(
+            jPanel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(jPanel3Layout.createSequentialGroup()
+                .addContainerGap()
+                .addGroup(jPanel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(jRunButton, javax.swing.GroupLayout.PREFERRED_SIZE, 82, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jButton1))
+                .addContainerGap(19, Short.MAX_VALUE))
+        );
+        jPanel3Layout.setVerticalGroup(
+            jPanel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(jPanel3Layout.createSequentialGroup()
+                .addContainerGap()
+                .addComponent(jRunButton)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jButton1)
+                .addContainerGap(170, Short.MAX_VALUE))
+        );
 
         javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
         jPanel1.setLayout(jPanel1Layout);
@@ -198,28 +224,46 @@ public class AgentControlTopComponent extends TopComponent {
                 .addContainerGap()
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(jPanel1Layout.createSequentialGroup()
-                        .addComponent(jScrollPane2)
+                        .addComponent(label1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                            .addComponent(jButton1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                            .addComponent(jRunButton, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
-                    .addGroup(jPanel1Layout.createSequentialGroup()
                         .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(0, 324, Short.MAX_VALUE)))
+                        .addGap(9, 9, 9)
+                        .addComponent(label2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(jComboBox1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGap(0, 125, Short.MAX_VALUE))
+                    .addGroup(jPanel1Layout.createSequentialGroup()
+                        .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addGroup(jPanel1Layout.createSequentialGroup()
+                                .addComponent(label3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(0, 0, Short.MAX_VALUE))
+                            .addComponent(jScrollPane2, javax.swing.GroupLayout.DEFAULT_SIZE, 212, Short.MAX_VALUE))
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(jFilesPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addComponent(jPanel3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
                 .addContainerGap())
         );
         jPanel1Layout.setVerticalGroup(
             jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(jPanel1Layout.createSequentialGroup()
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 0, Short.MAX_VALUE)
                     .addGroup(jPanel1Layout.createSequentialGroup()
-                        .addComponent(jRunButton)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                        .addComponent(jButton1)
+                        .addComponent(label3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(jScrollPane2))
+                    .addGroup(jPanel1Layout.createSequentialGroup()
+                        .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(jPanel3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(jFilesPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
                         .addGap(0, 0, Short.MAX_VALUE)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
+                    .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                        .addComponent(jComboBox1, javax.swing.GroupLayout.Alignment.TRAILING, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addComponent(label1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(label2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addContainerGap())
         );
 
@@ -238,7 +282,7 @@ public class AgentControlTopComponent extends TopComponent {
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
-                .addComponent(jSplitPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 379, Short.MAX_VALUE)
+                .addComponent(jSplitPane1)
                 .addContainerGap())
         );
     }// </editor-fold>//GEN-END:initComponents
@@ -397,6 +441,29 @@ public class AgentControlTopComponent extends TopComponent {
         stopRendering();
     }
 
+    private String readText(FileObject fo) {
+        try (var is = fo.getInputStream()) {
+            // Ограничение размера, чтобы не переполнить контекстное окно модели
+            byte[] bytes = is.readNBytes(200_000);
+            return new String(bytes, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String fenceFor(String content) {
+        int maxRun = 0, run = 0;
+        for (int i = 0; i < content.length(); i++) {
+            if (content.charAt(i) == '`') {
+                run++;
+                maxRun = Math.max(maxRun, run);
+            } else {
+                run = 0;
+            }
+        }
+        return "`".repeat(Math.max(3, maxRun + 1));
+    }
+
     private void jRunButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRunButtonActionPerformed
         if (jUserRequest.getText().isEmpty()) {
             setErrorMessage("Empty prompt");
@@ -405,9 +472,27 @@ public class AgentControlTopComponent extends TopComponent {
         sendUILock();
         this.reserveRow();
         lastUserMessage = jUserRequest.getText();
+        String prompt = "";
         startRendering();
+        Enumeration<FileObject> e = addedFiles.elements();
+        while (e.hasMoreElements()) {
+            try {
+                FileObject file = e.nextElement();
+                String fileText = file.asText();
+                String block = "";
+                block += "### File: %s\n".formatted(file.getPath());
+                block += "Lines: %d\n".formatted(fileText.lines().count());
+                String fence = fenceFor(fileText);
+                block += "%s\n%s\n%s\n".formatted(fence, fileText, fence);
+                prompt += block;
+            } catch (IOException ex) {
+                Exceptions.printStackTrace(ex);
+            }
+        }
 
-        assistant.chatFlow(lastUserMessage).subscribe(new Flow.Subscriber<>() {
+        prompt += lastUserMessage;
+
+        assistant.chatFlow(prompt).subscribe(new Flow.Subscriber<>() {
             @Override
             public void onSubscribe(Flow.Subscription subscription) {
                 lastSubscription = subscription;
@@ -447,6 +532,8 @@ public class AgentControlTopComponent extends TopComponent {
             }
         });
         updateUiMessage("", "");
+        jFilesPanel.setVisible(false);
+        addedFiles.clear();
     }//GEN-LAST:event_jRunButtonActionPerformed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
@@ -461,15 +548,24 @@ public class AgentControlTopComponent extends TopComponent {
     }//GEN-LAST:event_jButton1ActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JList<FileObject> JAddedFilesList;
     private javax.swing.JButton jButton1;
+    private javax.swing.JComboBox<String> jComboBox1;
+    private javax.swing.JPanel jFilesPanel;
     private javax.swing.JLabel jLabel1;
     private javax.swing.JPanel jPanel1;
+    private javax.swing.JPanel jPanel3;
     private javax.swing.JPanel jPanelWeb;
     public javax.swing.JButton jRunButton;
+    private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JScrollPane jScrollPane2;
     private javax.swing.JComboBox<AIModelLinck> jSelectedModel;
     private javax.swing.JSplitPane jSplitPane1;
     public javax.swing.JTextArea jUserRequest;
+    private java.awt.Label label1;
+    private java.awt.Label label2;
+    private java.awt.Label label3;
+    private java.awt.Label label4;
     // End of variables declaration//GEN-END:variables
 
     @Override
@@ -492,5 +588,190 @@ public class AgentControlTopComponent extends TopComponent {
     void readProperties(java.util.Properties p) {
         String version = p.getProperty("version");
         // TODO read your settings according to their version
+    }
+
+    private void initAiModel() {
+        /* set default model */
+        var aiModels = SettingsProvider.getFlatModelsList();
+        var modelsList = (DefaultComboBoxModel<AIModelLinck>) jSelectedModel.getModel();
+        modelsList.removeAllElements();
+        var lastDefaultModel = SettingsProvider.getDefaultModelName();
+        for (var modelObj : aiModels) {
+            modelsList.addElement(modelObj);
+            if (lastDefaultModel.equals(modelObj.toString())) {
+                jSelectedModel.setSelectedItem(modelObj);
+                chatObject = OpenAiStreamingChatModel.builder()
+                        .apiKey((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_API_KEY))
+                        .baseUrl((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_URL))
+                        .modelName(modelObj.getModelName())
+                        .logRequests(true)
+                        .logResponses(true)
+                        .build();
+                chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
+                assistant = AiServices.builder(Assistant.class)
+                        .streamingChatModel(chatObject)
+                        .chatMemory(chatMemory)
+                        .systemMessage(SettingsProvider.getSystemMessage())
+                        .build();
+            }
+        }
+        if (assistant == null) {
+            jRunButton.setEnabled(false);
+        }
+    }
+
+    private void initResponseRender() {
+        jPanelWeb.setLayout(new BorderLayout());
+        final JFXPanel jfxPanel = new JFXPanel();
+        jPanelWeb.removeAll();
+        jPanelWeb.add(jfxPanel, BorderLayout.CENTER);
+        Platform.runLater(() -> {
+            try {
+                webView = new WebView();
+                jfxPanel.setScene(new Scene(webView));
+
+                InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui.html");
+
+                String templateBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                webView.getEngine().loadContent(templateBody);
+                webView.getEngine().getLoadWorker().stateProperty().addListener((obs, oldState, newState) -> {
+                    if (newState == Worker.State.SUCCEEDED) {
+                        JSObject window = (JSObject) webView.getEngine().executeScript("window");
+                        window.setMember("javaBridge", ideActionBridge);
+                    }
+                });
+            } catch (IOException ex) {
+                webView.getEngine().loadContent("<html><body>Unable to load template</body></html>");
+                Exceptions.printStackTrace(ex);
+            }
+        });
+    }
+
+    private boolean canAccept(Transferable t) {
+        return t.isDataFlavorSupported(DataFlavor.javaFileListFlavor) || extractFileObject(t) != null;
+    }
+
+    private FileObject extractFileObject(Transferable t) {
+        for (DataFlavor flavor : t.getTransferDataFlavors()) {
+            Class<?> cls = flavor.getRepresentationClass();
+            if (FileObject.class.isAssignableFrom(cls)
+                    || DataObject.class.isAssignableFrom(cls)) {
+                try {
+                    Object data = t.getTransferData(flavor);
+                    if (data instanceof FileObject fobj) {
+                        return fobj;
+                    }
+                    if (data instanceof DataObject dobj) {
+                        return dobj.getPrimaryFile();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private void addContextFile(FileObject fo) {
+        if (contextFiles.stream().anyMatch(f -> f.equals(fo))) {
+            return;
+        }
+        contextFiles.add(fo);
+
+        jFilesPanel.setVisible(true);
+        addedFiles.addElement(fo);
+    }
+
+    private void initDAD() {
+        new DropTarget(this, DnDConstants.ACTION_COPY_OR_MOVE, new DropTargetAdapter() {
+
+            @Override
+            public void dragEnter(DropTargetDragEvent e) {
+                System.out.println("dragEnter event");
+                if (canAccept(e.getTransferable())) {
+                    e.acceptDrag(DnDConstants.ACTION_COPY);
+                } else {
+                    e.rejectDrag();
+                }
+            }
+
+            @Override
+            public void dragOver(DropTargetDragEvent e) {
+                System.out.println("dragOver event");
+                if (canAccept(e.getTransferable())) {
+                    e.acceptDrag(DnDConstants.ACTION_COPY);
+                } else {
+                    e.rejectDrag();
+                }
+            }
+
+            @Override
+            public void drop(DropTargetDropEvent e) {
+                try {
+                    Transferable t = e.getTransferable();
+                    System.out.println("Drop event");
+                    // file from system
+                    if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                        e.acceptDrop(DnDConstants.ACTION_COPY);
+                        @SuppressWarnings("unchecked")
+                        List<File> files = (List<File>) t.getTransferData(DataFlavor.javaFileListFlavor);
+                        for (File f : files) {
+                            FileObject fo = FileUtil.toFileObject(f);
+                            if (fo != null) {
+                                addContextFile(fo);
+                            }
+                        }
+                        e.dropComplete(true);
+                        return;
+                    }
+
+                    // file from IDE
+                    FileObject fo = extractFileObject(t);
+                    if (fo != null) {
+                        e.acceptDrop(DnDConstants.ACTION_COPY);
+                        addContextFile(fo);
+                        e.dropComplete(true);
+                    } else {
+                        e.rejectDrop();
+                    }
+                } catch (Exception ex) {
+                    e.rejectDrop();
+                    Exceptions.printStackTrace(ex);
+                }
+            }
+        }, true);
+
+        TransferHandler original = jUserRequest.getTransferHandler();
+
+        jUserRequest.setTransferHandler(new TransferHandler() {
+            @Override
+            public boolean canImport(TransferSupport support) {
+                if (support.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    return true;
+                }
+                return original != null && original.canImport(support);
+            }
+
+            @Override
+            public boolean importData(TransferSupport support) {
+                if (support.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    try {
+                        @SuppressWarnings("unchecked")
+                        List<File> files = (List<File>) support.getTransferable()
+                                .getTransferData(DataFlavor.javaFileListFlavor);
+                        for (File file : files) {
+                            FileObject fo = FileUtil.toFileObject(file);
+                            if (fo != null) {
+                                addContextFile(fo);
+                            }
+                        }
+                        return true;
+                    } catch (Exception ex) {
+                        Exceptions.printStackTrace(ex);
+                        return false;
+                    }
+                }
+                return original != null && original.importData(support);
+            }
+        });
     }
 }
