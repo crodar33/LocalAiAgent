@@ -1,0 +1,98 @@
+/*
+ * Copyright 2026 dandi.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.crodar.localaiagent.UI;
+
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.ImageIcon;
+import javax.swing.JMenuItem;
+import org.netbeans.api.project.Project;
+import org.openide.awt.ActionID;
+import org.openide.awt.ActionReference;
+import org.openide.awt.ActionRegistration;
+import org.openide.awt.DynamicMenuContent;
+import org.openide.util.ContextAwareAction;
+import org.openide.util.ImageUtilities;
+import org.openide.util.Lookup;
+import org.openide.util.NbBundle.Messages;
+import org.openide.util.actions.Presenter;
+import org.openide.windows.TopComponent;
+
+/**
+ * Class for open new chat tab with project link
+ *
+ * @author Danil
+ */
+@ActionID(
+        category = "LocalAiAgent",
+        id = "com.crodar.localaiagent.UI.SomeAction"
+)
+@ActionRegistration(
+        iconInMenu = true,
+        displayName = "#CTL_OpenInAgentTabAction",
+        lazy = false
+)
+@ActionReference(path = "Projects/Actions", position = 100)
+public final class OpenInAgentTabAction extends AbstractAction implements ContextAwareAction {
+
+    private static final String ICON_PATH = "com/crodar/localaiagent/UI/icon16.png";
+    private static final ImageIcon ICON = ImageUtilities.loadImageIcon(ICON_PATH, false);
+
+    public OpenInAgentTabAction() {
+        putValue(SMALL_ICON, ICON);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        assert false;
+    }
+
+    @Override
+    public Action createContextAwareInstance(Lookup actionContext) {
+        return new ContextAction(actionContext);
+    }
+
+    private static final class ContextAction extends AbstractAction implements Presenter.Popup {
+
+        private final Project project;
+
+        ContextAction(Lookup context) {
+            super(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "CTL_OpenInAgentTabAction"), ICON);
+            this.project = context.lookup(Project.class);
+            setEnabled(project != null);
+            putValue("iconBase", ICON_PATH);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            if (project == null) {
+                return;
+            }
+
+            AgentControlTopComponent tc = new AgentControlTopComponent();
+            tc.open();
+            tc.requestActive();
+            tc.setActiveProject(project);
+        }
+
+        @Override
+        public JMenuItem getPopupPresenter() {
+            return new JMenuItem(this);
+        }
+    }
+}

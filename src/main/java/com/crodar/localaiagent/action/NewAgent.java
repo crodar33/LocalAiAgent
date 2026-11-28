@@ -23,7 +23,7 @@ public final class NewAgent implements ActionListener {
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        TopComponent tc = new AgentControlTopComponent(); // ваш TopComponent
+        TopComponent tc = new AgentControlTopComponent();
         tc.open();
         tc.requestActive();
     }
