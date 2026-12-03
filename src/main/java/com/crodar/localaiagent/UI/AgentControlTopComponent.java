@@ -1,20 +1,12 @@
 package com.crodar.localaiagent.UI;
 
+import com.crodar.localaiagent.provider.Provider;
+import com.crodar.localaiagent.provider.ProviderRegistry;
 import com.crodar.localaiagent.service.ActionBridge;
-import com.crodar.localaiagent.service.Assistant;
 import com.crodar.localaiagent.service.EditorTab;
 import com.crodar.localaiagent.service.HtmlRender;
-import com.crodar.localaiagent.service.toolchain.AbstractToolchain;
-import com.crodar.localaiagent.service.toolchain.ReadToolchain;
-import com.crodar.localaiagent.service.toolchain.WriteUpdateToolchain;
 import com.crodar.localaiagent.settings.AIModelLinck;
-import com.crodar.localaiagent.settings.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
-import dev.langchain4j.agent.tool.ToolExecutionRequest;
-import dev.langchain4j.memory.chat.MessageWindowChatMemory;
-import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
-import dev.langchain4j.service.AiServiceStreamingEvent;
-import dev.langchain4j.service.AiServices;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -35,7 +27,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.concurrent.Flow;
 import javafx.application.Platform;
 import javafx.concurrent.Worker;
 import javafx.embed.swing.JFXPanel;
@@ -50,7 +41,6 @@ import org.openide.filesystems.FileObject;
 import org.openide.filesystems.FileUtil;
 import org.openide.loaders.DataObject;
 import org.openide.util.Lookup;
-import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
 
 /**
@@ -71,33 +61,22 @@ import org.w3c.dom.Document;
         preferredID = "AgentControlTopComponent"
 )
 public class AgentControlTopComponent extends TopComponent {
-
-    private OpenAiStreamingChatModel chatObject;
-    private Assistant assistant;
-    private MessageWindowChatMemory chatMemory;
-    private static final int MAX_CHAT_MESSAGE_MEMORY = 20;
-    private int rowAssigned = 0;
-
-    protected final StringBuilder thoughtBuffer = new StringBuilder();
-    protected final StringBuilder responseBuffer = new StringBuilder();
-    protected long responseTime = 0;
-    protected int responseTokens = 0;
-    protected final Object bufferLock = new Object();
-    private final javax.swing.Timer renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
-    private WebView webView;
-    private final HtmlRender htmlRender = new HtmlRender();
-    private String lastUserMessage = "";
-    private Flow.Subscription lastSubscription;
-    private final List<FileObject> contextFiles = new ArrayList<>();
-    private final ActionBridge ideActionBridge = new ActionBridge();
-    private final DefaultListModel<FileObject> addedFiles = new DefaultListModel<>();
-
+    
+    protected int rowAssigned = 0;
+    protected final javax.swing.Timer renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
+    protected WebView webView;
+    protected final HtmlRender htmlRender = new HtmlRender();
+    protected String lastUserMessage = "";
+    protected final List<FileObject> contextFiles = new ArrayList<>();
+    protected final ActionBridge ideActionBridge = new ActionBridge();
+    protected final DefaultListModel<FileObject> addedFiles = new DefaultListModel<>();
+    
     static {
         Platform.setImplicitExit(false);
     }
-    private Project activeProject;
-    private List<AbstractToolchain> toolsList;
-
+    protected Project activeProject;
+    protected Provider aiProvider;
+    
     public AgentControlTopComponent() {
         initComponents();
         setName(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "CTL_AgentControlTopComponent"));
@@ -341,26 +320,16 @@ public class AgentControlTopComponent extends TopComponent {
     }// </editor-fold>//GEN-END:initComponents
 
     public void startRendering() {
-        synchronized (bufferLock) {
-            thoughtBuffer.setLength(0);
-            responseBuffer.setLength(0);
-        }
+        aiProvider.resetBuffers();
         renderTimer.start();
     }
-
-    public String getLastResponse() {
-        return responseBuffer.toString();
-    }
-
+    
     public void stopRendering() {
         renderTimer.stop();
         flushBuffers();
-        if (lastSubscription != null) {
-            lastSubscription.cancel();
-        }
-        lastSubscription = null;
+        aiProvider.stopCommunication();
     }
-
+    
     private static String toJsString(String s) {
         StringBuilder sb = new StringBuilder("\"");
         for (char c : s.toCharArray()) {
@@ -390,7 +359,7 @@ public class AgentControlTopComponent extends TopComponent {
         }
         return sb.append("\"").toString();
     }
-
+    
     public void updateHtml(String message, int rowNumber) {
         try {
             String script;
@@ -416,26 +385,22 @@ public class AgentControlTopComponent extends TopComponent {
             Exceptions.printStackTrace(ex);
         }
     }
-
+    
     public void flushBuffers() {
-        String thougthMessage, responseMessage, toolchainCallLog;
-        synchronized (bufferLock) {
-            thougthMessage = thoughtBuffer.toString();
-            responseMessage = responseBuffer.toString();
+        Provider.AiResults results = aiProvider.getResults();
+        if (!results.response().isEmpty() || !results.thought().isEmpty()) {
+            updateUiMessage(results.thought(), results.response());
         }
-        if (!thougthMessage.isEmpty() || !responseMessage.isEmpty()) {
-            updateUiMessage(thougthMessage, responseMessage);
-        }
-
+        
     }
-
+    
     public void updateUiMessage(String thougthMessage, String responseMessage) {
         Platform.runLater(() -> {
             Document doc = webView.getEngine().getDocument();
             if (doc == null) {
                 return;
             }
-            org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
+            //org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
 
             InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui_row.html");
             String html;
@@ -444,22 +409,22 @@ public class AgentControlTopComponent extends TopComponent {
                 html = html.replace("{{thoughtHTML}}", htmlRender.toHtml(thougthMessage))
                         .replace("{{userMessage}}", lastUserMessage)
                         .replace("{{messageHTML}}", htmlRender.toHtml(responseMessage))
-                        .replace("{{tokenUsed}}", String.valueOf(responseTokens))
-                        .replace("{{executeTime}}", String.format("%.2f", ((double) System.currentTimeMillis() - responseTime) / 1000));
+                        .replace("{{tokenUsed}}", String.valueOf(aiProvider.getResponseTokens()))
+                        .replace("{{executeTime}}", String.format("%.2f", ((double) System.currentTimeMillis() - aiProvider.getResponseTime()) / 1000));
                 updateHtml(html, rowAssigned);
             } catch (IOException ex) {
                 Exceptions.printStackTrace(ex);
             }
         });
     }
-
+    
     public void setErrorMessage(String message) {
         Platform.runLater(() -> {
             if (message == null) {
                 return;
             }
             Document doc = webView.getEngine().getDocument();
-            org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
+            //org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
             try {
                 String html = "<div class='error'>" + htmlRender.toHtml(message) + "</div>";
                 updateHtml(html, rowAssigned);
@@ -468,7 +433,7 @@ public class AgentControlTopComponent extends TopComponent {
             }
         });
     }
-
+    
     public int reserveRow() {
         rowAssigned++;
         Platform.runLater(() -> {
@@ -485,29 +450,18 @@ public class AgentControlTopComponent extends TopComponent {
         });
         return rowAssigned;
     }
-
+    
     public void sendUILock() {
         jRunButton.setEnabled(false);
         jRunButton.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text_running"));
-        responseTime = System.currentTimeMillis();
     }
-
+    
     public void senUIUnLock() {
         jRunButton.setEnabled(true);
         jRunButton.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text"));
         stopRendering();
     }
-
-    private String readText(FileObject fo) {
-        try (var is = fo.getInputStream()) {
-            // Ограничение размера, чтобы не переполнить контекстное окно модели
-            byte[] bytes = is.readNBytes(200_000);
-            return new String(bytes, StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
+    
     private static String fenceFor(String content) {
         int maxRun = 0, run = 0;
         for (int i = 0; i < content.length(); i++) {
@@ -546,75 +500,21 @@ public class AgentControlTopComponent extends TopComponent {
                 Exceptions.printStackTrace(ex);
             }
         }
-
+        
         prompt += lastUserMessage;
-
-        assistant.chatFlow(prompt).subscribe(new Flow.Subscriber<>() {
+        
+        aiProvider.request(prompt, new Provider.UIUpdate() {
             @Override
-            public void onSubscribe(Flow.Subscription subscription) {
-                lastSubscription = subscription;
-                subscription.request(Long.MAX_VALUE);
+            public void senUIUnLock() {
+                AgentControlTopComponent.this.senUIUnLock();
             }
-
+            
             @Override
-            public void onNext(AiServiceStreamingEvent item) {
-                switch (item) {
-                    case AiServiceStreamingEvent.PartialResponseEvent partial -> {
-                        synchronized (bufferLock) {
-                            responseBuffer.append(partial.partialResponse().text() != null ? partial.partialResponse().text() : "");
-                        }
-                    }
-                    case AiServiceStreamingEvent.PartialThinkingEvent partial -> {
-                        synchronized (bufferLock) {
-                            thoughtBuffer.append(partial.partialThinking().text());
-                        }
-                    }
-                    case AiServiceStreamingEvent.BeforeToolExecutionEvent partial -> {
-                        synchronized (bufferLock) {
-                            ToolExecutionRequest request = partial.beforeToolExecution().request();
-                            thoughtBuffer.append("\n\r\n\r`");
-                            thoughtBuffer.append(request.name());
-                            thoughtBuffer.append("` `");
-                            var callArguments = request.arguments();
-                            if (callArguments.length() > 128) {
-                                callArguments = callArguments.substring(0, 128) + "...";
-                            }
-                            thoughtBuffer.append(callArguments);
-                            thoughtBuffer.append("`\n\r\n\r");
-                        }
-                    }
-                    case AiServiceStreamingEvent.FinalResponseEvent finalMEssage -> {
-                        synchronized (bufferLock) {
-                            responseTokens = finalMEssage.chatResponse().tokenUsage().totalTokenCount();
-
-                            String resp = finalMEssage.chatResponse().aiMessage().text();
-                            resp = resp != null ? resp : "<div class='error'>Model haven't responded by text </div>";
-                            responseBuffer.setLength(0);
-                            responseBuffer.append(resp);
-
-                            System.out.println("final: %s".formatted(resp));
-                        }
-                    }
-                    default -> {
-                        //System.out.println(item.getClass());
-                        //System.out.println(item.toString());
-                    }
-                }
-            }
-
-            @Override
-
-            public void onError(Throwable throwable) {
-                System.err.println(throwable.getMessage());
-                setErrorMessage(throwable.getMessage());
-                senUIUnLock();
-            }
-
-            @Override
-            public void onComplete() {
-                senUIUnLock();
+            public void setErrorMessage(String m) {
+                AgentControlTopComponent.this.setErrorMessage(m);
             }
         });
+        
         updateUiMessage("", "");
         jFilesPanel.setVisible(false);
         addedFiles.clear();
@@ -660,24 +560,24 @@ public class AgentControlTopComponent extends TopComponent {
     public void componentOpened() {
         // TODO add custom code on component opening
     }
-
+    
     @Override
     public void componentClosed() {
         stopRendering();
     }
-
+    
     void writeProperties(java.util.Properties p) {
         // better to version settings since initial version as advocated at
         // http://wiki.apidesign.org/wiki/PropertyFiles
         p.setProperty("version", "1.0");
         // TODO store your settings
     }
-
+    
     void readProperties(java.util.Properties p) {
         String version = p.getProperty("version");
         // TODO read your settings according to their version
     }
-
+    
     private void initAiModel() {
         /* set default model */
         var aiModels = SettingsProvider.getFlatModelsList();
@@ -688,31 +588,15 @@ public class AgentControlTopComponent extends TopComponent {
             modelsList.addElement(modelObj);
             if (lastDefaultModel.equals(modelObj.toString())) {
                 jSelectedModel.setSelectedItem(modelObj);
-                chatObject = OpenAiStreamingChatModel.builder()
-                        .apiKey((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_API_KEY))
-                        .baseUrl((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_URL))
-                        .modelName(modelObj.getModelName())
-                        .logRequests(true)
-                        .logResponses(true)
-                        .logger(LoggerFactory.getLogger("LocalAiAgent.Model." + modelObj.getModelName()))
-                        .returnThinking(true)
-                        .sendThinking(true)
-                        .build();
-                chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
-                toolsList = List.of(new ReadToolchain(), new WriteUpdateToolchain());
-                assistant = AiServices.builder(Assistant.class)
-                        .streamingChatModel(chatObject)
-                        .chatMemory(chatMemory)
-                        .systemMessage(SettingsProvider.getSystemMessage())
-                        .tools(toolsList.toArray())
-                        .build();
+                aiProvider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
+                aiProvider.init(modelObj);
             }
         }
-        if (assistant == null) {
+        if (aiProvider.getAssistant() == null) {
             jRunButton.setEnabled(false);
         }
     }
-
+    
     private void initResponseRender() {
         jPanelWeb.setLayout(new BorderLayout());
         final JFXPanel jfxPanel = new JFXPanel();
@@ -722,9 +606,9 @@ public class AgentControlTopComponent extends TopComponent {
             try {
                 webView = new WebView();
                 jfxPanel.setScene(new Scene(webView));
-
+                
                 InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui.html");
-
+                
                 String templateBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
                 webView.getEngine().loadContent(templateBody);
                 webView.getEngine().getLoadWorker().stateProperty().addListener((obs, oldState, newState) -> {
@@ -739,11 +623,11 @@ public class AgentControlTopComponent extends TopComponent {
             }
         });
     }
-
+    
     private boolean canAccept(Transferable t) {
         return t.isDataFlavorSupported(DataFlavor.javaFileListFlavor) || extractDragObject(t) != null;
     }
-
+    
     private org.openide.util.Lookup.Provider extractDragObject(Transferable t) {
         for (DataFlavor flavor : t.getTransferDataFlavors()) {
             Class<?> cls = flavor.getRepresentationClass();
@@ -767,20 +651,20 @@ public class AgentControlTopComponent extends TopComponent {
         }
         return null;
     }
-
+    
     private void addContextFile(FileObject fo) {
         if (contextFiles.stream().anyMatch(f -> f.equals(fo))) {
             return;
         }
         contextFiles.add(fo);
-
+        
         jFilesPanel.setVisible(true);
         addedFiles.addElement(fo);
     }
-
+    
     private void initDAD() {
         new DropTarget(this, DnDConstants.ACTION_COPY_OR_MOVE, new DropTargetAdapter() {
-
+            
             @Override
             public void dragEnter(DropTargetDragEvent e) {
                 if (canAccept(e.getTransferable())) {
@@ -789,7 +673,7 @@ public class AgentControlTopComponent extends TopComponent {
                     e.rejectDrag();
                 }
             }
-
+            
             @Override
             public void dragOver(DropTargetDragEvent e) {
                 if (canAccept(e.getTransferable())) {
@@ -798,12 +682,11 @@ public class AgentControlTopComponent extends TopComponent {
                     e.rejectDrag();
                 }
             }
-
+            
             @Override
             public void drop(DropTargetDropEvent e) {
                 try {
                     Transferable t = e.getTransferable();
-                    System.out.println("Drop event");
                     // file from system
                     if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
                         e.acceptDrop(DnDConstants.ACTION_COPY);
@@ -838,9 +721,9 @@ public class AgentControlTopComponent extends TopComponent {
                 }
             }
         }, true);
-
+        
         TransferHandler original = jUserRequest.getTransferHandler();
-
+        
         jUserRequest.setDropTarget(new DropTarget(jUserRequest, DnDConstants.ACTION_COPY, new DropTargetAdapter() {
             @Override
             public void drop(DropTargetDropEvent e) {
@@ -866,14 +749,14 @@ public class AgentControlTopComponent extends TopComponent {
                 }
             }
         }));
-
+        
     }
-
+    
     public void setActiveProject(Project newProject) {
         activeProject = newProject;
         jLinkedProkectTitle.setText(ProjectUtils.getInformation(activeProject).getDisplayName());
         jLinkedProkectTitle.setVisible(true);
-        toolsList.forEach((itm) -> {
+        aiProvider.getToolsList().forEach((itm) -> {
             itm.setProject(newProject);
         });
     }

@@ -19,6 +19,7 @@ import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.openide.filesystems.FileUtil;
@@ -32,62 +33,75 @@ public class WriteUpdateToolchain extends AbstractToolchain {
 
     @Tool("Create folder")
     public String createFolder(@P("path to folder") String path) {
-        if (activeProject == null) {
-            return "No open project";
-        }
-        if (path.contains("..")) {
-            return "Invalid path: '..' is not allowed.";
-        }
-        try {
-            FileUtil.createFolder(activeProject.getProjectDirectory(), path);
-            return "Folder was created %s".formatted(path);
-        } catch (IOException ex) {
-            Exceptions.printStackTrace(ex);
-            return "Can't create foldeer %s\n%s".formatted(path, ex.getMessage());
-        }
+        return switch (resolveForCreate(path)) {
+            case NewPathResult.Err err ->
+                err.message();
+            case NewPathResult.Ok ok -> {
+                try {
+                    var folder = ok.parent().getFileObject(ok.name());
+                    if (folder != null && folder.isValid()) {
+                        yield "File %s already exist".formatted(path);
+                    }
+                    ok.parent().createFolder(ok.name());
+                    FileUtil.createFolder(activeProject.getProjectDirectory(), path);
+                    yield "Folder was created %s".formatted(path);
+                } catch (IOException ex) {
+                    Exceptions.printStackTrace(ex);
+                    yield "Can't create foldeer %s\n%s".formatted(path, ex.getMessage());
+                }
+            }
+        };
     }
 
-    @Tool("Create file")
+    @Tool("Create new epty file")
     public String createFile(@P("path to file") String path) {
-        if (activeProject == null) {
-            return "No open project";
-        }
-        if (path.contains("..")) {
-            return "Invalid path: '..' is not allowed.";
-        }
-        try {
-            var file = activeProject.getProjectDirectory().getFileObject(path);
-            if (file != null && file.isValid()) {
-                return "File %s already exist".formatted(path);
+        return switch (resolveForCreate(path)) {
+            case NewPathResult.Err err ->
+                err.message();
+            case NewPathResult.Ok ok -> {
+                try {
+                    var file = ok.parent().getFileObject(ok.name());
+                    if (file != null && file.isValid()) {
+                        yield "File %s already exist".formatted(path);
+                    }
+                    ok.parent().createData(ok.name());
+                    yield "File was created %s".formatted(path);
+                } catch (IOException ex) {
+                    Exceptions.printStackTrace(ex);
+                    yield "Can't create file %s\n%s".formatted(path, ex.getMessage());
+                }
             }
-            FileUtil.createData(activeProject.getProjectDirectory(), path);
-            return "File was created %s".formatted(path);
-        } catch (IOException ex) {
-            Exceptions.printStackTrace(ex);
-            return "Can't create file %s\n%s".formatted(path, ex.getMessage());
-        }
+        };
     }
 
-    @Tool("Create file and write data")
-    public String writeFile(@P("path to file") String path, @P("file content") String data) {
-        if (activeProject == null) {
-            return "No open project";
-        }
-        if (path.contains("..")) {
-            return "Invalid path: '..' is not allowed.";
-        }
-        try {
-            var file = activeProject.getProjectDirectory().getFileObject(path);
-            if (file != null && file.isValid()) {
-                return "File %s already exist. Use `replaceInFile`, `insertAtLine`, `appendToFile` etc".formatted(path);
+    @Tool("Create new file and write data")
+    public String writeFile(
+            @P("path to file") String path,
+            @P("file content") String data,
+            @P(value = "Replace file if exist", defaultValue = "false") Boolean force
+    ) {
+        boolean forceReplace = (force != null) ? force : false;
+        return switch (resolveForCreate(path)) {
+            case NewPathResult.Err err ->
+                err.message();
+            case NewPathResult.Ok ok -> {
+                try {
+                    var file = ok.parent().getFileObject(ok.name());
+                    if (file != null && file.isValid()) {
+                        yield "File %s already exist. Use `replaceInFile`, `insertAtLine`, `appendToFile` etc".formatted(path);
+                    }
+                    file = ok.parent().createData(ok.name());
+                    try (OutputStream os = file.getOutputStream()) {
+                        os.write(data.getBytes());
+                        os.close();
+                    }
+                    yield "File %s was created and %d bytes was written".formatted(path, data.getBytes(StandardCharsets.UTF_8).length);
+                } catch (IOException ex) {
+                    Exceptions.printStackTrace(ex);
+                    yield "Can't create file %s\n%s".formatted(path, ex.getMessage());
+                }
             }
-            file = FileUtil.createData(activeProject.getProjectDirectory(), path);
-            file.getOutputStream().write(data.getBytes());
-            return "File %s was created and %d bytes was written".formatted(path, data.length());
-        } catch (IOException ex) {
-            Exceptions.printStackTrace(ex);
-            return "Can't create file %s\n%s".formatted(path, ex.getMessage());
-        }
+        };
     }
 
 //    @Tool("Read file in project")
@@ -101,38 +115,38 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             @P("end line") int end,
             @P("data that will be replaced from start line to the end line") String newStrings
     ) {
-        try {
-            if (activeProject == null) {
-                return "No open project";
-            }
-            if (path.contains("..")) {
-                return "Invalid path: '..' is not allowed.";
-            }
-            var file = activeProject.getProjectDirectory().getFileObject(path);
-            if (file == null || !file.isValid()) {
-                return "File %s isn't exist".formatted(path);
-            }
-            var lines = file.asLines();
-            if (start < 1 || end > lines.size() || start > end) {
-                return "Wrong lines range";
-            }
+        return switch (resolveProjectPath(path)) {
+            case PathResult.Err err ->
+                err.message();
+            case PathResult.Ok ok -> {
+                try {
+                    if (!ok.file().isValid()) {
+                        yield "File %s isn't exist".formatted(path);
+                    }
+                    var lines = ok.file().asLines();
+                    if (start < 1 || end > lines.size() || start > end) {
+                        yield "Wrong lines range";
+                    }
 
-            List<String> result = new ArrayList<>();
-            result.addAll(lines.subList(0, start - 1));
-            result.add(newStrings);
-            result.addAll(lines.subList(end, lines.size()));
+                    List<String> result = new ArrayList<>();
+                    result.addAll(lines.subList(0, start - 1));
+                    result.add(newStrings);
+                    result.addAll(lines.subList(end, lines.size()));
 
-            OutputStream os = file.getOutputStream();
-            for (String line : result) {
-                os.write(line.getBytes());
-                os.write("\n".getBytes());
+                    try (OutputStream os = ok.file().getOutputStream()) {
+                        for (String line : result) {
+                            os.write(line.getBytes());
+                            os.write("\n".getBytes());
+                        }
+                        os.close();
+                    }
+                    yield "Linse from %d to %d was replaced in file %s".formatted(start, end, path);
+                } catch (IOException ex) {
+                    Exceptions.printStackTrace(ex);
+                    yield "Can't write file %s\n%s".formatted(path, ex.getMessage());
+                }
             }
-            os.close();
-            return "Linse from %d to %d was replaced in file %s".formatted(start, end, path);
-        } catch (IOException ex) {
-            Exceptions.printStackTrace(ex);
-            return "Can't write file %s\n%s".formatted(path, ex.getMessage());
-        }
+        };
     }
 
     @Tool("Insert text after line")
@@ -158,29 +172,29 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             @P("path to file") String path,
             @P("data that will be added to file") String newStrings
     ) {
-        if (activeProject == null) {
-            return "No open project";
-        }
-        if (path.contains("..")) {
-            return "Invalid path: '..' is not allowed.";
-        }
-        try {
-            var file = activeProject.getProjectDirectory().getFileObject(path);
-            if (file == null || !file.isValid()) {
-                return "File %s isn't exist".formatted(path);
+        return switch (resolveProjectPath(path)) {
+            case PathResult.Err err ->
+                err.message();
+            case PathResult.Ok ok -> {
+                try {
+                    if (!ok.file().isValid()) {
+                        yield "File %s isn't exist".formatted(path);
+                    }
+                    var lines = ok.file().asLines();
+                    try (OutputStream os = ok.file().getOutputStream()) {
+                        for (String line : lines) {
+                            os.write(line.getBytes());
+                            os.write("\n".getBytes());
+                        }
+                        os.write(newStrings.getBytes());
+                        os.close();
+                    }
+                    yield "Linse was added to file %s".formatted(path);
+                } catch (IOException ex) {
+                    Exceptions.printStackTrace(ex);
+                    yield "Can't write file %s\n%s".formatted(path, ex.getMessage());
+                }
             }
-            var lines = file.asLines();
-            OutputStream os = file.getOutputStream();
-            for (String line : lines) {
-                os.write(line.getBytes());
-                os.write("\n".getBytes());
-            }
-            os.write(newStrings.getBytes());
-            os.close();
-            return "Linse was added to file %s".formatted(path);
-        } catch (IOException ex) {
-            Exceptions.printStackTrace(ex);
-            return "Can't write file %s\n%s".formatted(path, ex.getMessage());
-        }
+        };
     }
 }

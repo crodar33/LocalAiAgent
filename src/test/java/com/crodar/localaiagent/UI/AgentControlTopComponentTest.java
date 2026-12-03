@@ -44,9 +44,7 @@ public class AgentControlTopComponentTest extends ForTest {
         @Override
         public void flushBuffers() {
 
-            synchronized (bufferLock) {
-                lastMessage = responseBuffer.toString();
-            }
+            lastMessage = aiProvider.getResults().response();
             if (lastMessage.length() > 0) {
                 responseLatch.countDown();
             }

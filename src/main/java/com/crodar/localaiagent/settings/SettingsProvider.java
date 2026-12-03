@@ -1,6 +1,5 @@
 package com.crodar.localaiagent.settings;
 
-import com.crodar.localaiagent.UI.AgentControlTopComponent;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -20,7 +19,7 @@ import org.openide.util.NbBundle;
 public final class SettingsProvider {
 
     public static final String SETTING_KEY_ALL = "LocalAIAgent_providers_settings";
-    public static final String[] KNOWN_PROVIDERS = {"Llama.cpp", "OpenAi", "DeepSeek"};
+    public static final String[] KNOWN_PROVIDERS = {"OpenAi", "DeepSeek"};
     public static final String SETTING_LKEY = "LocalAIAgent_System_Message";
     public static final String SETTING_DEFAULT_MODEL = "LocalAIAgent_default_model";
     public static final String SETTING_DEFAULT_JSON = "[]";

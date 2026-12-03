@@ -15,7 +15,6 @@
  */
 package com.crodar.localaiagent.service;
 
-import static java.awt.SystemColor.text;
 import java.awt.Toolkit;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.StringSelection;

@@ -49,7 +49,7 @@ public class TestMemory extends ForTest {
         @Override
         public void senUIUnLock() {
             super.senUIUnLock();
-            lastMessage = getLastResponse();
+            lastMessage = aiProvider.getResults().response();
             responseReady.release();
         }
     }

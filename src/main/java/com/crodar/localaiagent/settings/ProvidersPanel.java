@@ -4,7 +4,6 @@ import java.awt.CardLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.JMenuItem;
 import org.json.simple.JSONArray;
-import org.json.simple.JSONAware;
 import org.json.simple.JSONObject;
 
 final class ProvidersPanel extends javax.swing.JPanel {
