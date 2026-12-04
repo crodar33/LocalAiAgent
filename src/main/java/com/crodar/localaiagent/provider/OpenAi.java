@@ -33,6 +33,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Flow;
 import org.slf4j.LoggerFactory;
+import dev.langchain4j.http.client.HttpClient;
+import dev.langchain4j.http.client.jdk.JdkHttpClient;
+import com.crodar.localaiagent.provider.CustomHttpClient.HttpBuilder;
+import org.json.simple.JSONAware;
+import org.json.simple.JSONObject;
+import org.json.simple.parser.JSONParser;
+import org.json.simple.parser.ParseException;
+import org.openide.util.Exceptions;
 
 /**
  *
@@ -42,6 +50,23 @@ public class OpenAi extends Provider {
 
     @Override
     public void init(AIModelLinck modelObj) {
+
+        JSONParser parser = new JSONParser();
+        HttpBuilder middleHttpClientBuilder = new HttpBuilder(json -> {
+            try {
+                System.out.println("TIMINGS: " + json);
+                JSONObject jsonObject = (JSONObject) parser.parse(json);
+                JSONObject timings = (JSONObject) jsonObject.get("timings");
+                long cache_n = (Long) timings.get("cache_n");
+                long prompt_n = (Long) timings.get("prompt_n");
+                long predicted_n = (Long) timings.get("predicted_n");
+                double predicted_per_second = (Double) timings.get("predicted_per_second");
+                responseTokens = cache_n + prompt_n + predicted_n;
+                tokensPerSecond = predicted_per_second;
+            } catch (ParseException ex) {
+                Exceptions.printStackTrace(ex);
+            }
+        });
         chatObject = OpenAiStreamingChatModel.builder()
                 .apiKey((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_API_KEY))
                 .baseUrl((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_URL))
@@ -52,6 +77,7 @@ public class OpenAi extends Provider {
                 .logger(LoggerFactory.getLogger("LocalAiAgent.Model." + modelObj.getModelName()))
                 .returnThinking(true)
                 .sendThinking(true)
+                .httpClientBuilder(middleHttpClientBuilder)
                 .build();
         chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
         toolsList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain());
@@ -109,21 +135,20 @@ public class OpenAi extends Provider {
                             responseBuffer.append(resp);
                         }
                     }
-                    case AiServiceStreamingEvent.RawEvent rawEvent -> {
-                        RawStreamingEvent rawStreamingEvent = rawEvent.rawStreamingEvent();
-                        if (rawStreamingEvent instanceof ServerSentEvent sse) {
-                            System.out.println(sse.data());
-
-                        } else {
-                            System.out.println("Raw: " + item.getClass());
-                        }
-                    }
+//                    case AiServiceStreamingEvent.RawEvent rawEvent -> {
+//                        RawStreamingEvent rawStreamingEvent = rawEvent.rawStreamingEvent();
+//                        if (rawStreamingEvent instanceof ServerSentEvent sse) {
+//                            System.out.println(sse.data());
+//
+//                        } else {
+//                            System.out.println("Raw: " + item.getClass());
+//                        }
+//                    }
                     default -> {
                         //System.out.println(item.getClass());
                         //System.out.println(item.toString());
                     }
                 }
-                System.out.println("any: " + item.getClass());
             }
 
             @Override

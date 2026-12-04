@@ -53,8 +53,15 @@ public abstract class Provider {
     /**
      * @return the responseTokens
      */
-    public int getResponseTokens() {
+    public long getResponseTokens() {
         return responseTokens;
+    }
+    
+    /**
+     * @return the tokensPerSecond
+     */
+    public double getTokensPerSecond() {
+        return tokensPerSecond;
     }
 
     static final int MAX_CHAT_MESSAGE_MEMORY = 20;
@@ -67,7 +74,8 @@ public abstract class Provider {
     protected final Object bufferLock = new Object();
     protected Flow.Subscription lastSubscription;
     protected long responseTime = 0;
-    protected int responseTokens = 0;
+    protected long responseTokens = 0;
+    protected double tokensPerSecond = 0;
 
     abstract public void init(AIModelLinck modelObj);
 
