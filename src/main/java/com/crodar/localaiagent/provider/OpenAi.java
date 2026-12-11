@@ -15,17 +15,16 @@
  */
 package com.crodar.localaiagent.provider;
 
+import com.crodar.localaiagent.UI.StatusIndecatorBase;
 import com.crodar.localaiagent.service.Assistant;
 import com.crodar.localaiagent.service.toolchain.OperationalToolchain;
 import com.crodar.localaiagent.service.toolchain.ReadToolchain;
 import com.crodar.localaiagent.service.toolchain.WriteUpdateToolchain;
 import com.crodar.localaiagent.settings.AIModelLinck;
-import com.crodar.localaiagent.settings.ProviderOpenAi;
+import com.crodar.localaiagent.settings.provider.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
-import dev.langchain4j.http.client.sse.ServerSentEvent;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
-import dev.langchain4j.model.chat.response.RawStreamingEvent;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import dev.langchain4j.service.AiServiceStreamingEvent;
 import dev.langchain4j.service.AiServices;
@@ -33,10 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Flow;
 import org.slf4j.LoggerFactory;
-import dev.langchain4j.http.client.HttpClient;
-import dev.langchain4j.http.client.jdk.JdkHttpClient;
 import com.crodar.localaiagent.provider.CustomHttpClient.HttpBuilder;
-import org.json.simple.JSONAware;
+import dev.langchain4j.model.openai.OpenAiChatRequestParameters;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
@@ -48,13 +45,15 @@ import org.openide.util.Exceptions;
  */
 public class OpenAi extends Provider {
 
+    protected String reasoningEffort;
+    protected Long reasoningBudgetTokens;
+
     @Override
     public void init(AIModelLinck modelObj) {
 
         JSONParser parser = new JSONParser();
         HttpBuilder middleHttpClientBuilder = new HttpBuilder(json -> {
             try {
-                System.out.println("TIMINGS: " + json);
                 JSONObject jsonObject = (JSONObject) parser.parse(json);
                 JSONObject timings = (JSONObject) jsonObject.get("timings");
                 long cache_n = (Long) timings.get("cache_n");
@@ -71,7 +70,7 @@ public class OpenAi extends Provider {
                 .apiKey((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_API_KEY))
                 .baseUrl((String) modelObj.getProvider().get(ProviderOpenAi.PARAMETER_URL))
                 .modelName(modelObj.getModelName())
-                .customParameters(Map.of("timings_per_token", true))
+                //.customParameters(Map.of("timings_per_token", true, "thinking_budget_tokens", 21))
                 .logRequests(true)
                 .logResponses(true)
                 .logger(LoggerFactory.getLogger("LocalAiAgent.Model." + modelObj.getModelName()))
@@ -82,17 +81,43 @@ public class OpenAi extends Provider {
         chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
         toolsList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain());
         assistant = AiServices.builder(Assistant.class)
-                .streamingChatModel(getChatObject())
-                .chatMemory(getChatMemory())
+                .streamingChatModel(chatObject)
+                .chatMemory(chatMemory)
                 .systemMessage(SettingsProvider.getSystemMessage())
                 .tools(getToolsList().toArray())
                 .build();
     }
 
     @Override
-    public void request(String prompt, UIUpdate callback) {
+    public void request(String prompt, String reasoning, UIUpdate callback) {
         startTimer();
-        assistant.chatFlow(prompt).subscribe(new Flow.Subscriber<>() {
+        OpenAiChatRequestParameters.Builder params = OpenAiChatRequestParameters.builder();
+        if (reasoningEffort != null) {
+            params.reasoningEffort(reasoning);
+        }
+
+        if (reasoningBudgetTokens == null) {
+            params.customParameters(Map.of("timings_per_token", true));
+        } else if (reasoningBudgetTokens == 0) {
+            params.customParameters(Map.of(
+                    "timings_per_token", true,
+                    "chat_template_kwargs", Map.of("enable_thinking", false)
+            ));
+        } else if (reasoningBudgetTokens == -1) {
+            params.customParameters(Map.of(
+                    "timings_per_token", true,
+                    "chat_template_kwargs", Map.of("enable_thinking", true)
+            ));
+        } else if (reasoningBudgetTokens > 0) {
+            params.customParameters(Map.of(
+                    "timings_per_token", true,
+                    "chat_template_kwargs", Map.of("enable_thinking", true),
+                    "thinking_budget_tokens", reasoningBudgetTokens
+            ));
+        } else {
+            params.customParameters(Map.of("timings_per_token", true));
+        }
+        assistant.chatFlow(prompt, params.build()).subscribe(new Flow.Subscriber<>() {
             @Override
             public void onSubscribe(Flow.Subscription subscription) {
                 lastSubscription = subscription;
@@ -166,4 +191,41 @@ public class OpenAi extends Provider {
         });
     }
 
+    /**
+     * @return the reasoningEffort
+     */
+    public String getReasoningEffort() {
+        return reasoningEffort;
+    }
+
+    /**
+     * @param reasoningEffort the reasoningEffort to set
+     */
+    public void setReasoningEffort(String reasoningEffort) {
+        this.reasoningEffort = reasoningEffort;
+    }
+
+    /**
+     * @return the reasoningBudgetTokens
+     */
+    public Long getReasoningBudgetTokens() {
+        return reasoningBudgetTokens;
+    }
+
+    /**
+     * @param reasoningBudgetTokens the reasoningBudgetTokens to set
+     */
+    public void setReasoningBudgetTokens(Long reasoningBudgetTokens) {
+        this.reasoningBudgetTokens = reasoningBudgetTokens;
+    }
+
+    @Override
+    public StatusIndecatorBase getStatusBar() {
+        return null;
+    }
+
+    @Override
+    public ThinkLevelDisplay[] getThinkLevelList() {
+        return new ThinkLevelDisplay[]{new ThinkLevelDisplay(null, "Default"),};
+    }
 }

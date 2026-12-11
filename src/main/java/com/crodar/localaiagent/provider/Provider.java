@@ -15,6 +15,7 @@
  */
 package com.crodar.localaiagent.provider;
 
+import com.crodar.localaiagent.UI.StatusIndecatorBase;
 import com.crodar.localaiagent.service.Assistant;
 import com.crodar.localaiagent.service.toolchain.AbstractToolchain;
 import com.crodar.localaiagent.settings.AIModelLinck;
@@ -56,7 +57,7 @@ public abstract class Provider {
     public long getResponseTokens() {
         return responseTokens;
     }
-    
+
     /**
      * @return the tokensPerSecond
      */
@@ -64,7 +65,7 @@ public abstract class Provider {
         return tokensPerSecond;
     }
 
-    static final int MAX_CHAT_MESSAGE_MEMORY = 20;
+    static final int MAX_CHAT_MESSAGE_MEMORY = 1024;
     protected OpenAiStreamingChatModel chatObject;
     protected MessageWindowChatMemory chatMemory;
     protected List<AbstractToolchain> toolsList;
@@ -86,7 +87,7 @@ public abstract class Provider {
         void setErrorMessage(String message);
     }
 
-    abstract public void request(String prompt, UIUpdate callback);
+    abstract public void request(String prompt, String reasoning, UIUpdate callback);
 
     /**
      * @return the chatObject
@@ -143,4 +144,16 @@ public abstract class Provider {
     public void startTimer() {
         responseTime = System.currentTimeMillis();
     }
+
+    public abstract StatusIndecatorBase getStatusBar();
+
+    public record ThinkLevelDisplay(Long value, String display) {
+
+        @Override
+        public String toString() {
+            return display;
+        }
+    }
+
+    public abstract ThinkLevelDisplay[] getThinkLevelList();
 }

@@ -1,1 +1,2 @@
 com.crodar.localaiagent.provider.OpenAi
+com.crodar.localaiagent.provider.LlamaCpp

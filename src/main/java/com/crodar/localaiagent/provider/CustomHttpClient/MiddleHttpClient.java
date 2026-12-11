@@ -87,25 +87,26 @@ public class MiddleHttpClient implements HttpClient {
      * @return
      */
     private HttpRequest patchRequestBody(HttpRequest original) {
-        String body = original.body();
-        if (body == null || body.contains("timings_per_token")) {
-            return original;
-        }
-        int lastBrace = body.lastIndexOf('}');
-        if (lastBrace < 0) {
-            return original;
-        }
-        String patched = body.substring(0, lastBrace)
-                + ",\"timings_per_token\":true"
-                + body.substring(lastBrace);
-
-        HttpRequest.Builder builder = HttpRequest.builder()
-                .method(original.method())
-                .url(original.url())
-                .body(patched);
-        original.headers().forEach((name, values)
-                -> builder.addHeader(name, values.toArray(new String[0])));
-        return builder.build();
+        return original;
+//        String body = original.body();
+//        if (body == null || body.contains("timings_per_token")) {
+//            return original;
+//        }
+//        int lastBrace = body.lastIndexOf('}');
+//        if (lastBrace < 0) {
+//            return original;
+//        }
+//        String patched = body.substring(0, lastBrace)
+//                + ",\"timings_per_token\":true"
+//                + body.substring(lastBrace);
+//
+//        HttpRequest.Builder builder = HttpRequest.builder()
+//                .method(original.method())
+//                .url(original.url())
+//                .body(patched);
+//        original.headers().forEach((name, values)
+//                -> builder.addHeader(name, values.toArray(new String[0])));
+//        return builder.build();
     }
 
     @Override

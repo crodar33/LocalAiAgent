@@ -1,5 +1,6 @@
-package com.crodar.localaiagent.settings;
+package com.crodar.localaiagent.settings.provider;
 
+import static com.crodar.localaiagent.settings.provider.ProviderLlamaCpp.PROVIDER_NAME;
 import dev.langchain4j.model.catalog.ModelDescription;
 import java.util.Iterator;
 import java.util.UUID;
@@ -7,14 +8,14 @@ import javax.swing.table.DefaultTableModel;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import dev.langchain4j.model.openai.OpenAiModelCatalog;
-import org.openide.util.Exceptions;
 
 /**
  *
  * @author Danil
  */
-public class ProviderOpenAi extends javax.swing.JPanel {
+public class ProviderOpenAi extends ProviderBase {
 
+    public static final String PROVIDER_NAME = "OpenAi";
     public static final String PARAMETER_UUID = "uuid";
     public static final String PARAMETER_TYPE = "type";
     public static final String PARAMETER_API_KEY = "api_key";
@@ -28,6 +29,9 @@ public class ProviderOpenAi extends javax.swing.JPanel {
     public ProviderOpenAi() {
         initComponents();
         uuid = UUID.randomUUID().toString();
+        jProviderType.setText(getProviderName());
+        JSONObject settings = new JSONObject();
+        fillTable(settings);
     }
 
     public ProviderOpenAi(JSONObject settings) {
@@ -39,19 +43,7 @@ public class ProviderOpenAi extends javax.swing.JPanel {
         jConnectionName.setText((String) settings.get(PARAMETER_NAME));
         jConnectionUrl.setText((String) settings.get(PARAMETER_URL));
         jApiKey.setText((String) settings.get(PARAMETER_API_KEY));
-
-        JSONArray models = (JSONArray) settings.get(PARAMETER_MODELS);
-
-        DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
-        tableModel.setRowCount(models.size());
-        tableModel.setColumnCount(3);
-        int i = 0;
-        for (Iterator it = models.iterator(); it.hasNext(); i++) {
-            JSONObject modelRow = (JSONObject) it.next();
-            tableModel.setValueAt(modelRow.get(PARAMETER_NAME), i, 0);
-            tableModel.setValueAt(modelRow.get("quants"), i, 1);
-            tableModel.setValueAt(modelRow.get("price"), i, 2);
-        }
+        fillTable(settings);
     }
 
     /**
@@ -97,12 +89,19 @@ public class ProviderOpenAi extends javax.swing.JPanel {
 
             },
             new String [] {
-                "Name", "Quants", "Price"
+                "Name", "Quants", "Price", "ISize", "OSize"
             }
         ) {
-            boolean[] canEdit = new boolean [] {
-                false, false, true
+            Class[] types = new Class [] {
+                java.lang.String.class, java.lang.String.class, java.lang.Float.class, java.lang.String.class, java.lang.String.class
             };
+            boolean[] canEdit = new boolean [] {
+                false, false, true, false, false
+            };
+
+            public Class getColumnClass(int columnIndex) {
+                return types [columnIndex];
+            }
 
             public boolean isCellEditable(int rowIndex, int columnIndex) {
                 return canEdit [columnIndex];
@@ -168,26 +167,7 @@ public class ProviderOpenAi extends javax.swing.JPanel {
     }// </editor-fold>//GEN-END:initComponents
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
-        System.out.println("Import models click");
-        DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
-        tableModel.setRowCount(0);
-
-        try {
-            OpenAiModelCatalog model = OpenAiModelCatalog.builder()
-                    .baseUrl(jConnectionUrl.getText())
-                    .apiKey(jApiKey.getText())
-                    .build();
-            Iterator<ModelDescription> it;
-            int i = 0;
-            for (it = model.listModels().iterator(); it.hasNext(); i++) {
-                ModelDescription modelDescription = it.next();
-                Object[] newRow = {modelDescription.displayName(), 0, 0};
-                tableModel.addRow(newRow);
-            }
-        } catch (RuntimeException e) {
-            System.err.println("Issue with obtaining models " + jConnectionUrl.getText());
-        }
-
+        updateModelsList();
     }//GEN-LAST:event_jButton1ActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
@@ -223,6 +203,8 @@ public class ProviderOpenAi extends javax.swing.JPanel {
             modelRow.put(PARAMETER_NAME, tableModel.getValueAt(i, 0));
             modelRow.put("quants", tableModel.getValueAt(i, 1));
             modelRow.put("price", tableModel.getValueAt(i, 2));
+            modelRow.put("ISize", tableModel.getValueAt(i, 3));
+            modelRow.put("OSize", tableModel.getValueAt(i, 4));
             models.add(modelRow);
         }
         return models;
@@ -237,5 +219,52 @@ public class ProviderOpenAi extends javax.swing.JPanel {
         transfer.put(PARAMETER_API_KEY, jApiKey.getText());
         transfer.put(PARAMETER_MODELS, getModels());
         return transfer;
+    }
+
+    @Override
+    public String getProviderName() {
+        return PROVIDER_NAME;
+    }
+
+    protected void updateModelsList() {
+        System.out.println("Import models click");
+        DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
+        tableModel.setRowCount(0);
+
+        try {
+            OpenAiModelCatalog model = OpenAiModelCatalog.builder()
+                    .baseUrl(jConnectionUrl.getText())
+                    .apiKey(jApiKey.getText())
+                    .build();
+            Iterator<ModelDescription> it;
+            int i = 0;
+            for (it = model.listModels().iterator(); it.hasNext(); i++) {
+                ModelDescription modelDescription = it.next();
+                Object[] newRow = {modelDescription.displayName(), 0, 0, modelDescription.maxInputTokens(), modelDescription.maxOutputTokens()};
+                tableModel.addRow(newRow);
+            }
+        } catch (RuntimeException e) {
+            System.err.println("Issue with obtaining models " + jConnectionUrl.getText());
+        }
+    }
+
+    protected void fillTable(JSONObject settings) {
+        JSONArray models = (JSONArray) settings.get(PARAMETER_MODELS);
+        DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
+        tableModel.setColumnCount(5);
+        if (models == null) {
+            tableModel.setRowCount(0);
+            return;
+        }
+        tableModel.setRowCount(models.size());
+        int i = 0;
+        for (Iterator it = models.iterator(); it.hasNext(); i++) {
+            JSONObject modelRow = (JSONObject) it.next();
+            tableModel.setValueAt(modelRow.get(PARAMETER_NAME), i, 0);
+            tableModel.setValueAt(modelRow.get("quants"), i, 1);
+            tableModel.setValueAt(modelRow.get("price"), i, 2);
+            tableModel.setValueAt(modelRow.get("ISize"), i, 3);
+            tableModel.setValueAt(modelRow.get("OSize"), i, 4);
+        }
     }
 }

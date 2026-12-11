@@ -1,5 +1,6 @@
 package com.crodar.localaiagent.UI;
 
+import com.crodar.localaiagent.provider.OpenAi;
 import com.crodar.localaiagent.provider.Provider;
 import com.crodar.localaiagent.provider.ProviderRegistry;
 import com.crodar.localaiagent.service.ActionBridge;
@@ -23,6 +24,7 @@ import java.awt.dnd.DropTarget;
 import java.awt.dnd.DropTargetAdapter;
 import java.awt.dnd.DropTargetDragEvent;
 import java.awt.dnd.DropTargetDropEvent;
+import java.awt.event.ItemEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -76,11 +78,24 @@ public class AgentControlTopComponent extends TopComponent {
     }
     protected Project activeProject;
     protected Provider aiProvider;
+    protected Provider aiProviderTmp;
 
     public AgentControlTopComponent() {
         initComponents();
         setName(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "CTL_AgentControlTopComponent"));
         setToolTipText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "HINT_AgentControlTopComponent"));
+
+        /* fill models for select */
+        var modelsList = (DefaultComboBoxModel<AIModelLinck>) jSelectedModel.getModel();
+        modelsList.removeAllElements();
+        var lastDefaultModel = SettingsProvider.getDefaultModelName();
+        for (var modelObj : SettingsProvider.getFlatModelsList()) {
+            modelsList.addElement(modelObj);
+            if (lastDefaultModel.equals(modelObj.toString())) {
+                jSelectedModel.setSelectedItem(modelObj);
+            }
+        }
+
         initAiModel();
         renderTimer.setCoalesce(true);
         initResponseRender();
@@ -95,11 +110,16 @@ public class AgentControlTopComponent extends TopComponent {
      */
     // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
     private void initComponents() {
+        java.awt.GridBagConstraints gridBagConstraints;
 
         jSplitPane1 = new javax.swing.JSplitPane();
         jPanelWeb = new javax.swing.JPanel();
         jLabel1 = new javax.swing.JLabel();
         jPanel1 = new javax.swing.JPanel();
+        jPromptPanel = new javax.swing.JPanel();
+        label3 = new java.awt.Label();
+        jScrollPane2 = new javax.swing.JScrollPane();
+        jUserRequest = new javax.swing.JTextArea();
         jFilesPanel = new javax.swing.JPanel();
         label4 = new java.awt.Label();
         jScrollPane1 = new javax.swing.JScrollPane();
@@ -108,17 +128,15 @@ public class AgentControlTopComponent extends TopComponent {
         jRunButton = new javax.swing.JButton();
         jButton1 = new javax.swing.JButton();
         jAutoScroll = new javax.swing.JCheckBox();
+        jStopButton = new javax.swing.JButton();
         jSettingsPanel = new javax.swing.JPanel();
-        jCheckBox1 = new javax.swing.JCheckBox();
-        jComboBox1 = new javax.swing.JComboBox<>();
+        jUseToolchain = new javax.swing.JCheckBox();
+        jThinkLevel = new javax.swing.JComboBox<>();
         label2 = new java.awt.Label();
         jSelectedModel = new javax.swing.JComboBox<>();
         label1 = new java.awt.Label();
         jLinkedProkectTitle = new javax.swing.JLabel();
-        jPanel2 = new javax.swing.JPanel();
-        jScrollPane2 = new javax.swing.JScrollPane();
-        jUserRequest = new javax.swing.JTextArea();
-        label3 = new java.awt.Label();
+        jModelStatus = new javax.swing.JPanel();
 
         jSplitPane1.setDividerLocation(240);
         jSplitPane1.setOrientation(javax.swing.JSplitPane.VERTICAL_SPLIT);
@@ -132,7 +150,7 @@ public class AgentControlTopComponent extends TopComponent {
             .addGroup(jPanelWebLayout.createSequentialGroup()
                 .addGap(162, 162, 162)
                 .addComponent(jLabel1)
-                .addContainerGap(313, Short.MAX_VALUE))
+                .addContainerGap(342, Short.MAX_VALUE))
         );
         jPanelWebLayout.setVerticalGroup(
             jPanelWebLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -144,28 +162,28 @@ public class AgentControlTopComponent extends TopComponent {
 
         jSplitPane1.setLeftComponent(jPanelWeb);
 
+        jPromptPanel.setLayout(new java.awt.BorderLayout());
+
+        label3.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label3.text")); // NOI18N
+        jPromptPanel.add(label3, java.awt.BorderLayout.PAGE_START);
+
+        jUserRequest.setColumns(20);
+        jUserRequest.setRows(5);
+        jScrollPane2.setViewportView(jUserRequest);
+
+        jPromptPanel.add(jScrollPane2, java.awt.BorderLayout.CENTER);
+
+        jFilesPanel.setLayout(new java.awt.BorderLayout());
+
         label4.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label4.text")); // NOI18N
+        jFilesPanel.add(label4, java.awt.BorderLayout.PAGE_START);
 
         JAddedFilesList.setModel(addedFiles);
         jScrollPane1.setViewportView(JAddedFilesList);
 
-        javax.swing.GroupLayout jFilesPanelLayout = new javax.swing.GroupLayout(jFilesPanel);
-        jFilesPanel.setLayout(jFilesPanelLayout);
-        jFilesPanelLayout.setHorizontalGroup(
-            jFilesPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 119, Short.MAX_VALUE)
-            .addGroup(jFilesPanelLayout.createSequentialGroup()
-                .addComponent(label4, javax.swing.GroupLayout.PREFERRED_SIZE, 39, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(0, 0, Short.MAX_VALUE))
-        );
-        jFilesPanelLayout.setVerticalGroup(
-            jFilesPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(jFilesPanelLayout.createSequentialGroup()
-                .addComponent(label4, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 0, Short.MAX_VALUE)
-                .addContainerGap())
-        );
+        jFilesPanel.add(jScrollPane1, java.awt.BorderLayout.LINE_END);
+
+        jActionPanel.setLayout(new java.awt.GridBagLayout());
 
         org.openide.awt.Mnemonics.setLocalizedText(jRunButton, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text")); // NOI18N
         jRunButton.addActionListener(new java.awt.event.ActionListener() {
@@ -173,6 +191,14 @@ public class AgentControlTopComponent extends TopComponent {
                 jRunButtonActionPerformed(evt);
             }
         });
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 1;
+        gridBagConstraints.ipadx = 35;
+        gridBagConstraints.ipady = 48;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        gridBagConstraints.insets = new java.awt.Insets(10, 0, 0, 0);
+        jActionPanel.add(jRunButton, gridBagConstraints);
 
         org.openide.awt.Mnemonics.setLocalizedText(jButton1, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jButton1.text")); // NOI18N
         jButton1.addActionListener(new java.awt.event.ActionListener() {
@@ -180,100 +206,97 @@ public class AgentControlTopComponent extends TopComponent {
                 jButton1ActionPerformed(evt);
             }
         });
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 3;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        gridBagConstraints.insets = new java.awt.Insets(6, 0, 6, 0);
+        jActionPanel.add(jButton1, gridBagConstraints);
 
         org.openide.awt.Mnemonics.setLocalizedText(jAutoScroll, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jAutoScroll.text")); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 0;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        jActionPanel.add(jAutoScroll, gridBagConstraints);
 
-        javax.swing.GroupLayout jActionPanelLayout = new javax.swing.GroupLayout(jActionPanel);
-        jActionPanel.setLayout(jActionPanelLayout);
-        jActionPanelLayout.setHorizontalGroup(
-            jActionPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addComponent(jRunButton, javax.swing.GroupLayout.DEFAULT_SIZE, 107, Short.MAX_VALUE)
-            .addGroup(jActionPanelLayout.createSequentialGroup()
-                .addGroup(jActionPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(jButton1)
-                    .addComponent(jAutoScroll))
-                .addGap(0, 0, Short.MAX_VALUE))
-        );
-        jActionPanelLayout.setVerticalGroup(
-            jActionPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(jActionPanelLayout.createSequentialGroup()
-                .addComponent(jAutoScroll)
-                .addGap(10, 10, 10)
-                .addComponent(jRunButton, javax.swing.GroupLayout.PREFERRED_SIZE, 72, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jButton1)
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-        );
+        org.openide.awt.Mnemonics.setLocalizedText(jStopButton, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jStopButton.text")); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 2;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.ipadx = 10;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        gridBagConstraints.insets = new java.awt.Insets(6, 0, 0, 0);
+        jActionPanel.add(jStopButton, gridBagConstraints);
 
-        org.openide.awt.Mnemonics.setLocalizedText(jCheckBox1, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jCheckBox1.text")); // NOI18N
-
-        jComboBox1.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Item 1", "Item 2", "Item 3", "Item 4" }));
+        org.openide.awt.Mnemonics.setLocalizedText(jUseToolchain, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jUseToolchain.text")); // NOI18N
+        jUseToolchain.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                jUseToolchainActionPerformed(evt);
+            }
+        });
 
         label2.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label2.text")); // NOI18N
+
+        jSelectedModel.addItemListener(new java.awt.event.ItemListener() {
+            public void itemStateChanged(java.awt.event.ItemEvent evt) {
+                jSelectedModelItemStateChanged(evt);
+            }
+        });
 
         label1.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label1.text")); // NOI18N
 
         org.openide.awt.Mnemonics.setLocalizedText(jLinkedProkectTitle, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jLinkedProkectTitle.text")); // NOI18N
+
+        javax.swing.GroupLayout jModelStatusLayout = new javax.swing.GroupLayout(jModelStatus);
+        jModelStatus.setLayout(jModelStatusLayout);
+        jModelStatusLayout.setHorizontalGroup(
+            jModelStatusLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGap(0, 26, Short.MAX_VALUE)
+        );
+        jModelStatusLayout.setVerticalGroup(
+            jModelStatusLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGap(0, 0, Short.MAX_VALUE)
+        );
 
         javax.swing.GroupLayout jSettingsPanelLayout = new javax.swing.GroupLayout(jSettingsPanel);
         jSettingsPanel.setLayout(jSettingsPanelLayout);
         jSettingsPanelLayout.setHorizontalGroup(
             jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(jSettingsPanelLayout.createSequentialGroup()
-                .addContainerGap()
+                .addComponent(label1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(jSettingsPanelLayout.createSequentialGroup()
-                        .addComponent(label1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(20, 20, 20)
-                        .addComponent(label2, javax.swing.GroupLayout.PREFERRED_SIZE, 34, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(jComboBox1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(18, 18, 18)
-                        .addComponent(jCheckBox1, javax.swing.GroupLayout.PREFERRED_SIZE, 81, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(jLinkedProkectTitle))
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jModelStatus, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(label2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jThinkLevel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jUseToolchain)
+                .addGap(0, 0, Short.MAX_VALUE))
         );
         jSettingsPanelLayout.setVerticalGroup(
             jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(jSettingsPanelLayout.createSequentialGroup()
-                .addContainerGap()
+                .addComponent(jModelStatus, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                .addGap(24, 24, 24))
+            .addGroup(jSettingsPanelLayout.createSequentialGroup()
                 .addGroup(jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
-                        .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addComponent(label1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                    .addGroup(jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
-                        .addGroup(jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                            .addComponent(jComboBox1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(jCheckBox1))
-                        .addComponent(label2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                    .addComponent(label1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(label2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addGroup(jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                        .addComponent(jThinkLevel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addComponent(jUseToolchain)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jLinkedProkectTitle)
-                .addContainerGap(13, Short.MAX_VALUE))
-        );
-
-        jUserRequest.setColumns(20);
-        jUserRequest.setRows(5);
-        jScrollPane2.setViewportView(jUserRequest);
-
-        label3.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label3.text")); // NOI18N
-
-        javax.swing.GroupLayout jPanel2Layout = new javax.swing.GroupLayout(jPanel2);
-        jPanel2.setLayout(jPanel2Layout);
-        jPanel2Layout.setHorizontalGroup(
-            jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(jPanel2Layout.createSequentialGroup()
-                .addComponent(label3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(0, 345, Short.MAX_VALUE))
-            .addComponent(jScrollPane2)
-        );
-        jPanel2Layout.setVerticalGroup(
-            jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, jPanel2Layout.createSequentialGroup()
-                .addComponent(label3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(2, 2, 2)
-                .addComponent(jScrollPane2))
+                .addGap(0, 4, Short.MAX_VALUE))
         );
 
         javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
@@ -284,7 +307,7 @@ public class AgentControlTopComponent extends TopComponent {
                 .addContainerGap()
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(jPanel1Layout.createSequentialGroup()
-                        .addComponent(jPanel2, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                        .addComponent(jPromptPanel, javax.swing.GroupLayout.DEFAULT_SIZE, 284, Short.MAX_VALUE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(jFilesPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
@@ -296,14 +319,14 @@ public class AgentControlTopComponent extends TopComponent {
             jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(jPanel1Layout.createSequentialGroup()
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(jActionPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                     .addGroup(jPanel1Layout.createSequentialGroup()
                         .addContainerGap()
-                        .addComponent(jPanel2, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-                    .addComponent(jActionPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                    .addComponent(jFilesPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                        .addComponent(jFilesPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                    .addComponent(jPromptPanel, javax.swing.GroupLayout.Alignment.TRAILING, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jSettingsPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addContainerGap())
+                .addGap(57, 57, 57))
         );
 
         jSplitPane1.setRightComponent(jPanel1);
@@ -321,7 +344,7 @@ public class AgentControlTopComponent extends TopComponent {
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
-                .addComponent(jSplitPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 460, Short.MAX_VALUE))
+                .addComponent(jSplitPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 491, Short.MAX_VALUE))
         );
     }// </editor-fold>//GEN-END:initComponents
 
@@ -490,6 +513,13 @@ public class AgentControlTopComponent extends TopComponent {
             setErrorMessage("Empty prompt");
             return;
         }
+        if (aiProviderTmp != null) {
+            AIModelLinck modelObj = (AIModelLinck) jSelectedModel.getSelectedItem();
+            aiProvider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
+            aiProvider.init(modelObj);
+            aiProviderTmp = null;
+        }
+        jSelectedModel.setEnabled(false);
         sendUILock();
         this.reserveRow();
         lastUserMessage = jUserRequest.getText();
@@ -513,7 +543,15 @@ public class AgentControlTopComponent extends TopComponent {
 
         prompt += lastUserMessage;
 
-        aiProvider.request(prompt, new Provider.UIUpdate() {
+        switch (aiProvider) {
+            case OpenAi aiProviderOpenAi -> {
+                Provider.ThinkLevelDisplay tninkLeve = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
+                aiProviderOpenAi.setReasoningBudgetTokens(tninkLeve.value());
+            }
+            default -> {
+            }
+        }
+        aiProvider.request(prompt, null, new Provider.UIUpdate() {
             @Override
             public void senUIUnLock() {
                 AgentControlTopComponent.this.senUIUnLock();
@@ -541,25 +579,47 @@ public class AgentControlTopComponent extends TopComponent {
         });
     }//GEN-LAST:event_jButton1ActionPerformed
 
+    private void jSelectedModelItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_jSelectedModelItemStateChanged
+        if (evt.getStateChange() == ItemEvent.DESELECTED || aiProvider == null) {
+            return;
+        }
+        AIModelLinck modelObj = (AIModelLinck) jSelectedModel.getSelectedItem();
+        aiProviderTmp = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
+        aiProviderTmp.init(modelObj);
+
+        if (aiProviderTmp.getAssistant() == null) {
+            jRunButton.setEnabled(false);
+        }
+
+        updateStatusBar(aiProviderTmp.getStatusBar());
+        jThinkLevel.setModel(new javax.swing.DefaultComboBoxModel<>(aiProviderTmp.getThinkLevelList()));
+    }//GEN-LAST:event_jSelectedModelItemStateChanged
+
+    private void jUseToolchainActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jUseToolchainActionPerformed
+        // TODO add your handling code here:
+    }//GEN-LAST:event_jUseToolchainActionPerformed
+
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JList<FileObject> JAddedFilesList;
     private javax.swing.JPanel jActionPanel;
     private javax.swing.JCheckBox jAutoScroll;
     private javax.swing.JButton jButton1;
-    private javax.swing.JCheckBox jCheckBox1;
-    private javax.swing.JComboBox<String> jComboBox1;
     private javax.swing.JPanel jFilesPanel;
     private javax.swing.JLabel jLabel1;
     private javax.swing.JLabel jLinkedProkectTitle;
+    private javax.swing.JPanel jModelStatus;
     private javax.swing.JPanel jPanel1;
-    private javax.swing.JPanel jPanel2;
     private javax.swing.JPanel jPanelWeb;
+    private javax.swing.JPanel jPromptPanel;
     public javax.swing.JButton jRunButton;
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JScrollPane jScrollPane2;
     private javax.swing.JComboBox<AIModelLinck> jSelectedModel;
     private javax.swing.JPanel jSettingsPanel;
     private javax.swing.JSplitPane jSplitPane1;
+    private javax.swing.JButton jStopButton;
+    private javax.swing.JComboBox<Provider.ThinkLevelDisplay> jThinkLevel;
+    private javax.swing.JCheckBox jUseToolchain;
     public javax.swing.JTextArea jUserRequest;
     private java.awt.Label label1;
     private java.awt.Label label2;
@@ -590,21 +650,26 @@ public class AgentControlTopComponent extends TopComponent {
     }
 
     private void initAiModel() {
-        /* set default model */
-        var aiModels = SettingsProvider.getFlatModelsList();
-        var modelsList = (DefaultComboBoxModel<AIModelLinck>) jSelectedModel.getModel();
-        modelsList.removeAllElements();
-        var lastDefaultModel = SettingsProvider.getDefaultModelName();
-        for (var modelObj : aiModels) {
-            modelsList.addElement(modelObj);
-            if (lastDefaultModel.equals(modelObj.toString())) {
-                jSelectedModel.setSelectedItem(modelObj);
-                aiProvider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
-                aiProvider.init(modelObj);
-            }
-        }
+        AIModelLinck modelObj = (AIModelLinck) jSelectedModel.getSelectedItem();
+        aiProvider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
+        aiProvider.init(modelObj);
+
         if (aiProvider == null || aiProvider.getAssistant() == null) {
             jRunButton.setEnabled(false);
+        }
+
+        updateStatusBar(aiProvider.getStatusBar());
+        jThinkLevel.setModel(new javax.swing.DefaultComboBoxModel<>(aiProvider.getThinkLevelList()));
+    }
+
+    private void updateStatusBar(StatusIndecatorBase newStatusBar) {
+        if (newStatusBar == null) {
+            jModelStatus.setVisible(false);
+        } else {
+            jModelStatus.setLayout(new java.awt.GridBagLayout());
+            jModelStatus.removeAll();
+            jModelStatus.add(newStatusBar);
+            jModelStatus.setVisible(true);
         }
     }
 

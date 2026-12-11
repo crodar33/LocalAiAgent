@@ -16,7 +16,7 @@
 package base;
 
 import static base.ForTest.DEFAULT_TIMEOUT;
-import com.crodar.localaiagent.settings.ProviderOpenAi;
+import com.crodar.localaiagent.settings.provider.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
