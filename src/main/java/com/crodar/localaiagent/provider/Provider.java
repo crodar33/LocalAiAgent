@@ -150,7 +150,7 @@ public abstract class Provider {
 
     public abstract StatusIndecatorBase getStatusBar();
 
-    public record ThinkLevelDisplay(Long value, String display) {
+    public record ThinkLevelDisplay(String value, String display) {
 
         @Override
         public String toString() {
@@ -159,4 +159,5 @@ public abstract class Provider {
     }
 
     public abstract ThinkLevelDisplay[] getThinkLevelList();
+    public abstract void setReasoningEffort(String level);
 }

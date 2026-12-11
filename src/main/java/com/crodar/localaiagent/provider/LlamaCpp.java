@@ -17,9 +17,6 @@ package com.crodar.localaiagent.provider;
 
 import com.crodar.localaiagent.UI.StatusIndecatorBase;
 import com.crodar.localaiagent.service.Assistant;
-import com.crodar.localaiagent.service.toolchain.OperationalToolchain;
-import com.crodar.localaiagent.service.toolchain.ReadToolchain;
-import com.crodar.localaiagent.service.toolchain.WriteUpdateToolchain;
 import com.crodar.localaiagent.settings.AIModelLinck;
 import com.crodar.localaiagent.settings.provider.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
@@ -28,7 +25,6 @@ import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import dev.langchain4j.service.AiServiceStreamingEvent;
 import dev.langchain4j.service.AiServices;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Flow;
 import org.slf4j.LoggerFactory;
@@ -216,21 +212,7 @@ public class LlamaCpp extends Provider {
      * @param reasoningEffort the reasoningEffort to set
      */
     public void setReasoningEffort(String reasoningEffort) {
-        this.reasoningEffort = reasoningEffort;
-    }
-
-    /**
-     * @return the reasoningBudgetTokens
-     */
-    public Long getReasoningBudgetTokens() {
-        return reasoningBudgetTokens;
-    }
-
-    /**
-     * @param reasoningBudgetTokens the reasoningBudgetTokens to set
-     */
-    public void setReasoningBudgetTokens(Long reasoningBudgetTokens) {
-        this.reasoningBudgetTokens = reasoningBudgetTokens;
+        reasoningBudgetTokens = Long.valueOf(reasoningEffort);
     }
 
     @Override
@@ -297,11 +279,11 @@ public class LlamaCpp extends Provider {
     public ThinkLevelDisplay[] getThinkLevelList() {
         return new ThinkLevelDisplay[]{
             new ThinkLevelDisplay(null, "Default"),
-            new ThinkLevelDisplay(Long.valueOf(0), "Off (0 tokens)"),
-            new ThinkLevelDisplay(Long.valueOf(512), "Low (512 tokens)"),
-            new ThinkLevelDisplay(Long.valueOf(2048), "Medium (2 048 tokens)"),
-            new ThinkLevelDisplay(Long.valueOf(8192), "Hight (8 192 tokes)"),
-            new ThinkLevelDisplay(Long.valueOf(-1), "Max (unlimited)")
+            new ThinkLevelDisplay("0", "Off (0 tokens)"),
+            new ThinkLevelDisplay("512", "Low (512 tokens)"),
+            new ThinkLevelDisplay("2048", "Medium (2 048 tokens)"),
+            new ThinkLevelDisplay("8192", "Hight (8 192 tokes)"),
+            new ThinkLevelDisplay("-1", "Max (unlimited)")
         };
     }
 }

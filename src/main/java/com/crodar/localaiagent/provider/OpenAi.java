@@ -17,9 +17,6 @@ package com.crodar.localaiagent.provider;
 
 import com.crodar.localaiagent.UI.StatusIndecatorBase;
 import com.crodar.localaiagent.service.Assistant;
-import com.crodar.localaiagent.service.toolchain.OperationalToolchain;
-import com.crodar.localaiagent.service.toolchain.ReadToolchain;
-import com.crodar.localaiagent.service.toolchain.WriteUpdateToolchain;
 import com.crodar.localaiagent.settings.AIModelLinck;
 import com.crodar.localaiagent.settings.provider.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
@@ -28,7 +25,6 @@ import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import dev.langchain4j.service.AiServiceStreamingEvent;
 import dev.langchain4j.service.AiServices;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Flow;
 import org.slf4j.LoggerFactory;
@@ -46,7 +42,6 @@ import org.openide.util.Exceptions;
 public class OpenAi extends Provider {
 
     protected String reasoningEffort;
-    protected Long reasoningBudgetTokens;
 
     @Override
     public void init(AIModelLinck modelObj) {
@@ -95,27 +90,6 @@ public class OpenAi extends Provider {
             params.reasoningEffort(reasoning);
         }
 
-        if (reasoningBudgetTokens == null) {
-            params.customParameters(Map.of("timings_per_token", true));
-        } else if (reasoningBudgetTokens == 0) {
-            params.customParameters(Map.of(
-                    "timings_per_token", true,
-                    "chat_template_kwargs", Map.of("enable_thinking", false)
-            ));
-        } else if (reasoningBudgetTokens == -1) {
-            params.customParameters(Map.of(
-                    "timings_per_token", true,
-                    "chat_template_kwargs", Map.of("enable_thinking", true)
-            ));
-        } else if (reasoningBudgetTokens > 0) {
-            params.customParameters(Map.of(
-                    "timings_per_token", true,
-                    "chat_template_kwargs", Map.of("enable_thinking", true),
-                    "thinking_budget_tokens", reasoningBudgetTokens
-            ));
-        } else {
-            params.customParameters(Map.of("timings_per_token", true));
-        }
         assistant.chatFlow(prompt, params.build()).subscribe(new Flow.Subscriber<>() {
             @Override
             public void onSubscribe(Flow.Subscription subscription) {
@@ -200,22 +174,9 @@ public class OpenAi extends Provider {
     /**
      * @param reasoningEffort the reasoningEffort to set
      */
+    @Override
     public void setReasoningEffort(String reasoningEffort) {
         this.reasoningEffort = reasoningEffort;
-    }
-
-    /**
-     * @return the reasoningBudgetTokens
-     */
-    public Long getReasoningBudgetTokens() {
-        return reasoningBudgetTokens;
-    }
-
-    /**
-     * @param reasoningBudgetTokens the reasoningBudgetTokens to set
-     */
-    public void setReasoningBudgetTokens(Long reasoningBudgetTokens) {
-        this.reasoningBudgetTokens = reasoningBudgetTokens;
     }
 
     @Override

@@ -543,14 +543,8 @@ public class AgentControlTopComponent extends TopComponent {
 
         prompt += lastUserMessage;
 
-        switch (aiProvider) {
-            case OpenAi aiProviderOpenAi -> {
-                Provider.ThinkLevelDisplay tninkLeve = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
-                aiProviderOpenAi.setReasoningBudgetTokens(tninkLeve.value());
-            }
-            default -> {
-            }
-        }
+        Provider.ThinkLevelDisplay tninkLevel = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
+        aiProvider.setReasoningEffort(tninkLevel.value());
         aiProvider.request(prompt, null, new Provider.UIUpdate() {
             @Override
             public void senUIUnLock() {
