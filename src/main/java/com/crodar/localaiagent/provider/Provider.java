@@ -68,7 +68,7 @@ public abstract class Provider {
     static final int MAX_CHAT_MESSAGE_MEMORY = 1024;
     protected OpenAiStreamingChatModel chatObject;
     protected MessageWindowChatMemory chatMemory;
-    protected List<AbstractToolchain> toolsList;
+    protected LocalToolProvideer toolProvider;
     protected Assistant assistant;
     protected final StringBuilder thoughtBuffer = new StringBuilder();
     protected final StringBuilder responseBuffer = new StringBuilder();
@@ -104,10 +104,13 @@ public abstract class Provider {
     }
 
     /**
-     * @return the toolsList
+     * @return the toolProvider
      */
-    public List<AbstractToolchain> getToolsList() {
-        return toolsList;
+    public LocalToolProvideer getToolProvider() {
+        if (toolProvider == null) {
+            toolProvider = new LocalToolProvideer();
+        }
+        return toolProvider;
     }
 
     /**

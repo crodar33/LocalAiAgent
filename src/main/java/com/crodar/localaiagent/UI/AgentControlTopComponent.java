@@ -596,7 +596,7 @@ public class AgentControlTopComponent extends TopComponent {
     }//GEN-LAST:event_jSelectedModelItemStateChanged
 
     private void jUseToolchainActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jUseToolchainActionPerformed
-        // TODO add your handling code here:
+        aiProvider.getToolProvider().setToolsEnabled(jUseToolchain.isSelected());
     }//GEN-LAST:event_jUseToolchainActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
@@ -832,8 +832,6 @@ public class AgentControlTopComponent extends TopComponent {
         activeProject = newProject;
         jLinkedProkectTitle.setText(ProjectUtils.getInformation(activeProject).getDisplayName());
         jLinkedProkectTitle.setVisible(true);
-        aiProvider.getToolsList().forEach((itm) -> {
-            itm.setProject(newProject);
-        });
+        aiProvider.getToolProvider().setActiveProject(activeProject);
     }
 }

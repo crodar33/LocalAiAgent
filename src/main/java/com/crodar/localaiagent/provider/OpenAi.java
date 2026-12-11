@@ -79,12 +79,11 @@ public class OpenAi extends Provider {
                 .httpClientBuilder(middleHttpClientBuilder)
                 .build();
         chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
-        toolsList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain());
         assistant = AiServices.builder(Assistant.class)
                 .streamingChatModel(chatObject)
                 .chatMemory(chatMemory)
                 .systemMessage(SettingsProvider.getSystemMessage())
-                .tools(getToolsList().toArray())
+                .toolProvider(getToolProvider())
                 .build();
     }
 
