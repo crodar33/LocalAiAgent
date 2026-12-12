@@ -30,6 +30,8 @@ import java.util.concurrent.Flow;
 import org.slf4j.LoggerFactory;
 import com.crodar.localaiagent.provider.CustomHttpClient.HttpBuilder;
 import dev.langchain4j.model.openai.OpenAiChatRequestParameters;
+import dev.langchain4j.service.tool.ToolArgumentsErrorHandler;
+import dev.langchain4j.service.tool.ToolErrorHandlerResult;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -91,8 +93,9 @@ public class LlamaCpp extends Provider {
                 .streamingChatModel(chatObject)
                 .chatMemory(chatMemory)
                 .systemMessage(SettingsProvider.getSystemMessage())
-                //.tools(getToolsList().toArray())
                 .toolProvider(getToolProvider())
+                .toolExecutionErrorHandler((error, errorContext) -> ToolErrorHandlerResult.text("Tool execution failed."))
+                .toolArgumentsErrorHandler(ToolArgumentsErrorHandler.sendExceptionMessageToLlm())
                 .build();
     }
 
@@ -212,7 +215,7 @@ public class LlamaCpp extends Provider {
      * @param reasoningEffort the reasoningEffort to set
      */
     public void setReasoningEffort(String reasoningEffort) {
-        reasoningBudgetTokens = Long.valueOf(reasoningEffort);
+        reasoningBudgetTokens = reasoningEffort == null ? null : Long.valueOf(reasoningEffort);
     }
 
     @Override

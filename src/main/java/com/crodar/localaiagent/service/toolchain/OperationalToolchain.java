@@ -33,22 +33,25 @@ public class OperationalToolchain extends AbstractToolchain {
             @P(value = "flag for remove directory", defaultValue = "false") Boolean recursive
     ) {
         boolean shouldRecurse = (recursive != null) ? recursive : false;
-        return switch (resolveProjectPath(path)) {
+        return switch (resolveForOperations(path)) {
             case AbstractToolchain.PathResult.Err err ->
                 err.message();
             case AbstractToolchain.PathResult.Ok ok -> {
+                if (ok.readOnly()) {
+                    yield "Path is read-only, deletion denied: " + path;
+                }
                 try {
                     if (!ok.file().isValid()) {
                         yield "Path %s isn't exist".formatted(path);
                     }
-                    if (ok.file().isFolder() && shouldRecurse == false) {
+                    if (ok.file().isFolder() && !shouldRecurse) {
                         yield "Recursive flag wasn't set";
                     }
                     ok.file().delete();
                     yield "Path removed";
                 } catch (IOException ex) {
                     Exceptions.printStackTrace(ex);
-                    yield "Can't create foldeer %s\n%s".formatted(path, ex.getMessage());
+                    yield "Can't delete %s\n%s".formatted(path, ex.getMessage());
                 }
             }
         };
@@ -56,10 +59,13 @@ public class OperationalToolchain extends AbstractToolchain {
 
     @Tool("Move|rename file")
     public String moveFile(@P("path to file that need to be renamed") String oldPath, @P("New file path") String newPath) {
-        return switch (resolveProjectPath(oldPath)) {
+        return switch (resolveForOperations(oldPath)) {
             case AbstractToolchain.PathResult.Err errOld ->
                 errOld.message();
             case AbstractToolchain.PathResult.Ok okOld -> {
+                if (okOld.readOnly()) {
+                    yield "Source is read-only, move denied: " + oldPath;
+                }
 
                 yield switch (resolveForCreate(newPath)) {
                     case AbstractToolchain.NewPathResult.Err errNew ->
@@ -80,11 +86,10 @@ public class OperationalToolchain extends AbstractToolchain {
 
     @Tool("Copy file|derictory")
     public String copyFile(@P("path to source file") String srcPath, @P("path to destination file") String destPath) {
-        return switch (resolveProjectPath(srcPath)) {
+        return switch (resolveForOperations(srcPath)) {
             case AbstractToolchain.PathResult.Err errOld ->
                 errOld.message();
             case AbstractToolchain.PathResult.Ok okOld -> {
-
                 yield switch (resolveForCreate(destPath)) {
                     case AbstractToolchain.NewPathResult.Err errNew ->
                         errNew.message();
@@ -94,12 +99,11 @@ public class OperationalToolchain extends AbstractToolchain {
                             yield "File %s copied to %s".formatted(srcPath, destPath);
                         } catch (IOException ex) {
                             Exceptions.printStackTrace(ex);
-                            yield "Can't move path from %s to %s\n%s".formatted(srcPath, destPath, ex.getMessage());
+                            yield "Can't copy path from %s to %s\n%s".formatted(srcPath, destPath, ex.getMessage());
                         }
                     }
                 };
             }
         };
     }
-
 }

@@ -30,6 +30,8 @@ import java.util.concurrent.Flow;
 import org.slf4j.LoggerFactory;
 import com.crodar.localaiagent.provider.CustomHttpClient.HttpBuilder;
 import dev.langchain4j.model.openai.OpenAiChatRequestParameters;
+import dev.langchain4j.service.tool.ToolArgumentsErrorHandler;
+import dev.langchain4j.service.tool.ToolErrorHandlerResult;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
@@ -79,6 +81,8 @@ public class OpenAi extends Provider {
                 .chatMemory(chatMemory)
                 .systemMessage(SettingsProvider.getSystemMessage())
                 .toolProvider(getToolProvider())
+                .toolExecutionErrorHandler((error, errorContext) -> ToolErrorHandlerResult.text("Tool execution failed."))
+                .toolArgumentsErrorHandler(ToolArgumentsErrorHandler.sendExceptionMessageToLlm())
                 .build();
     }
 

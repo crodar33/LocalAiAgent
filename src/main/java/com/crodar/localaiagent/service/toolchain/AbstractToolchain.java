@@ -15,6 +15,8 @@
  */
 package com.crodar.localaiagent.service.toolchain;
 
+import com.crodar.localaiagent.settings.SettingsProvider;
+import java.util.List;
 import org.netbeans.api.project.Project;
 import org.openide.filesystems.FileObject;
 import org.openide.filesystems.FileUtil;
@@ -23,17 +25,52 @@ import org.openide.filesystems.FileUtil;
  *
  * @author Danil
  */
-public class AbstractToolchain {
+public abstract class AbstractToolchain {
 
     protected Project activeProject = null;
+    protected List<String> fileFilterHide;
+    protected List<String> fileFilterReadOnly;
+
+    public AbstractToolchain() {
+        fileFilterHide = SettingsProvider.getFileFilterHide();
+        fileFilterReadOnly = SettingsProvider.getFileFilterReadOnly();
+    }
 
     public void setProject(Project project) {
         activeProject = project;
     }
 
+    protected boolean isHiddenSegment(String name) {
+        return fileFilterHide != null && fileFilterHide.contains(name);
+    }
+
+    protected boolean isReadOnlySegment(String name) {
+        return fileFilterReadOnly != null && fileFilterReadOnly.contains(name);
+    }
+
+    private boolean matchesFilter(String normalizedPath, List<String> filter) {
+        if (filter == null || filter.isEmpty()) {
+            return false;
+        }
+        for (String segment : normalizedPath.split("/")) {
+            if (!segment.isEmpty() && filter.contains(segment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isHiddenPath(String normalizedPath) {
+        return matchesFilter(normalizedPath, fileFilterHide);
+    }
+
+    private boolean isReadOnlyPath(String normalizedPath) {
+        return matchesFilter(normalizedPath, fileFilterReadOnly);
+    }
+
     protected sealed interface PathResult {
 
-        record Ok(FileObject file) implements PathResult {
+        record Ok(FileObject file, boolean readOnly) implements PathResult {
 
         }
 
@@ -42,7 +79,7 @@ public class AbstractToolchain {
         }
     }
 
-    protected PathResult resolveProjectPath(String path) {
+    protected PathResult resolveForOperations(String path) {
         if (activeProject == null) {
             return new PathResult.Err("No open project");
         }
@@ -51,16 +88,26 @@ public class AbstractToolchain {
         }
 
         String normalized = path.replace('\\', '/').replaceAll("^/+", "");
-        FileObject root = activeProject.getProjectDirectory();
 
-        FileObject file = root.getFileObject(normalized);
-        if (file == null) {
-            return new PathResult.Err("Path does not resolve inside project: " + path);
+        if (isHiddenPath(normalized)) {
+            return new PathResult.Err("Access denied by file filter: " + path);
         }
-        if (!FileUtil.isParentOf(root, file)) {
-            return new PathResult.Err("Path escapes project root: " + path);
+
+        FileObject root = activeProject.getProjectDirectory();
+        FileObject current = root;
+        for (String segment : normalized.split("/")) {
+            if (segment.isEmpty() || segment.equals(".")) {
+                continue;
+            }
+            if (segment.equals("..")) {
+                return new PathResult.Err("Path escapes project root: " + path);
+            }
+            current = current.getFileObject(segment);
+            if (current == null) {
+                return new PathResult.Err("Path does not resolve inside project: " + path);
+            }
         }
-        return new PathResult.Ok(file);
+        return new PathResult.Ok(current, isReadOnlyPath(normalized));
     }
 
     protected sealed interface NewPathResult {
@@ -83,6 +130,14 @@ public class AbstractToolchain {
         }
 
         String normalized = path.replace('\\', '/').replaceAll("^/+", "");
+
+        if (isHiddenPath(normalized)) {
+            return new NewPathResult.Err("Access denied by file filter: " + path);
+        }
+        if (isReadOnlyPath(normalized)) {
+            return new NewPathResult.Err("Path is read-only: " + path);
+        }
+
         int slash = normalized.lastIndexOf('/');
         String dirPart = slash < 0 ? "" : normalized.substring(0, slash);
         String fileName = slash < 0 ? normalized : normalized.substring(slash + 1);
@@ -92,13 +147,23 @@ public class AbstractToolchain {
         }
 
         FileObject root = activeProject.getProjectDirectory();
-        FileObject parent = dirPart.isEmpty() ? root : root.getFileObject(dirPart);
-        if (parent == null || !parent.isFolder()) {
-            return new NewPathResult.Err("Parent folder does not exist: " + dirPart);
+        FileObject current = root;
+        if (!dirPart.isEmpty()) {
+            for (String segment : dirPart.split("/")) {
+                if (segment.isEmpty() || segment.equals(".")) {
+                    continue;
+                }
+                if (segment.equals("..")) {
+                    return new NewPathResult.Err("Path escapes project root: " + path);
+                }
+                FileObject next = current.getFileObject(segment);
+                if (next == null || !next.isFolder()) {
+                    return new NewPathResult.Err("Parent folder does not exist: " + dirPart);
+                }
+                current = next;
+            }
         }
-        if (!FileUtil.isParentOf(root, parent)) {
-            return new NewPathResult.Err("Path escapes project root: " + path);
-        }
-        return new NewPathResult.Ok(parent, fileName);
+        return new NewPathResult.Ok(current, fileName);
     }
+
 }

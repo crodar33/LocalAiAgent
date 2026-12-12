@@ -67,27 +67,27 @@
         <dependency>
             <groupId>org.netbeans.api</groupId>
             <artifactId>org-openide-util</artifactId>
-            <version>${openide.version}</version>
+            <version>RELEASE300</version>
         </dependency>
         <dependency>
             <groupId>org.netbeans.api</groupId>
             <artifactId>org-openide-util-ui</artifactId>
-            <version>${openide.version}</version>
+            <version>RELEASE300</version>
         </dependency>
         <dependency>
             <groupId>org.netbeans.api</groupId>
             <artifactId>org-openide-util-lookup</artifactId>
-            <version>${openide.version}</version>
+            <version>RELEASE300</version>
         </dependency>
         <dependency>
             <groupId>org.netbeans.api</groupId>
             <artifactId>org-netbeans-modules-options-api</artifactId>
-            <version>${openide.version}</version>
+            <version>RELEASE300</version>
         </dependency>
         <dependency>
             <groupId>org.netbeans.api</groupId>
             <artifactId>org-openide-awt</artifactId>
-            <version>${openide.version}</version>
+            <version>RELEASE300</version>
         </dependency>
         <dependency>
             <groupId>org.netbeans.external</groupId>

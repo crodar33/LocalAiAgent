@@ -21,6 +21,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Comparator;
 import org.netbeans.api.project.Project;
@@ -33,6 +34,18 @@ import org.openide.util.Exceptions;
  * @author Danil
  */
 public class ReadToolchain extends AbstractToolchain {
+
+    private FileObject resolveForRead(String path) {
+        if (activeProject != null) {
+            var result = resolveForOperations(path);
+            if (result instanceof AbstractToolchain.PathResult.Err err) {
+                throw new IllegalArgumentException(err.message());
+            }
+            return ((AbstractToolchain.PathResult.Ok) result).file();
+        }
+        File file = new File(path);
+        return FileUtil.toFileObject(file);
+    }
 
     @Tool("Return file structure of all project")
     public String projectTree() {
@@ -53,11 +66,14 @@ public class ReadToolchain extends AbstractToolchain {
     private void buildChildren(FileObject parent, StringBuilder sb, String indent) {
         FileObject[] children = parent.getChildren();
         Arrays.sort(children, Comparator
-                .comparing((FileObject fo) -> !fo.isFolder()) 
+                .comparing((FileObject fo) -> !fo.isFolder())
                 .thenComparing(FileObject::getNameExt));
 
         for (int i = 0; i < children.length; i++) {
             FileObject child = children[i];
+            if (isHiddenSegment(child.getNameExt())) {
+                continue;
+            }
             boolean isLast = (i == children.length - 1);
             String connector = isLast ? "└── " : "├── ";
             sb.append(indent).append(connector).append(child.getNameExt());
@@ -74,25 +90,13 @@ public class ReadToolchain extends AbstractToolchain {
     }
 
     @Tool("Read file in project")
-    public String readFile(
-            @P("path to requestd file") String path
-    ) {
+    public String readFile(@P("path to requestd file") String path) {
         try {
-            FileObject fileObject;
-            if (activeProject != null) {
-                FileObject projectDir = activeProject.getProjectDirectory();
-                fileObject = projectDir.getFileObject(path);
-            } else {
-                File file = new File(path);
-                fileObject = FileUtil.toFileObject(file);
-            }
-
+            FileObject fileObject = resolveForRead(path);
             if (fileObject == null || !fileObject.canRead()) {
                 return "File can't be readed: " + path;
             }
-            String content = "";
-            content = fileObject.asText("UTF-8");
-            return content;
+            return fileObject.asText("UTF-8");
         } catch (IOException | IllegalArgumentException ex) {
             Exceptions.printStackTrace(ex);
             return "File can't be readed.\n" + ex.getMessage();
@@ -102,28 +106,22 @@ public class ReadToolchain extends AbstractToolchain {
     @Tool("Read part of the file")
     public String readFileRange(@P("path to requestd file") String path, @P("start line") Long start, @P("end line") Long end) {
         try {
-            FileObject fileObject;
-            if (activeProject != null) {
-                FileObject projectDir = activeProject.getProjectDirectory();
-                fileObject = projectDir.getFileObject(path);
-            } else {
-                File file = new File(path);
-                fileObject = FileUtil.toFileObject(file);
-            }
+            FileObject fileObject = resolveForRead(path);
             if (fileObject == null || !fileObject.canRead()) {
                 return "File can't be readed: " + path;
             }
             StringBuilder content = new StringBuilder();
-            BufferedReader br = new BufferedReader(new InputStreamReader(fileObject.getInputStream()));
-            String line;
-            int n = 0;
-            while ((line = br.readLine()) != null) {
-                if (n > start) {
-                    content.append(line);
-                }
-                n++;
-                if (n > end) {
-                    break;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(fileObject.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                int n = 0;
+                while ((line = br.readLine()) != null) {
+                    if (n > start) {
+                        content.append(line).append('\n');
+                    }
+                    n++;
+                    if (n > end) {
+                        break;
+                    }
                 }
             }
             return content.toString();
@@ -136,27 +134,20 @@ public class ReadToolchain extends AbstractToolchain {
     @Tool("Get file info size, lastModified, language, lineCount, isDirectory")
     public String getFileInfo(@P("path to requestd file") String path) {
         try {
-            FileObject fileObject;
-            if (activeProject != null) {
-                FileObject projectDir = activeProject.getProjectDirectory();
-                fileObject = projectDir.getFileObject(path);
-            } else {
-                File file = new File(path);
-                fileObject = FileUtil.toFileObject(file);
-            }
+            FileObject fileObject = resolveForRead(path);
             if (fileObject == null || !fileObject.canRead()) {
                 return "File can't be readed: " + path;
             }
             if (fileObject.isFolder()) {
                 return "Directory: %s\nLast modifed: %s".formatted(path, fileObject.lastModified().toString());
             }
-            BufferedReader br = new BufferedReader(new InputStreamReader(fileObject.getInputStream()));
-            int n = 0;
-            while (br.readLine() != null) {
-                n++;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(fileObject.getInputStream(), StandardCharsets.UTF_8))) {
+                int n = 0;
+                while (br.readLine() != null) {
+                    n++;
+                }
+                return "File: %s;\nSize: %d b\nLines: %d\nLast modifed: %s;".formatted(path, fileObject.getSize(), n, fileObject.lastModified().toString());
             }
-
-            return "File: %s;\nSize: %d b\nLines: %d\nLast modifed: %s;".formatted(path, fileObject.getSize(), n, fileObject.lastModified().toString());
         } catch (IOException | IllegalArgumentException ex) {
             Exceptions.printStackTrace(ex);
             return "File can't be readed.\n" + ex.getMessage();

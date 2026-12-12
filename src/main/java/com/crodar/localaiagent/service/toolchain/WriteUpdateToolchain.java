@@ -115,7 +115,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             @P("end line") int end,
             @P("data that will be replaced from start line to the end line") String newStrings
     ) {
-        return switch (resolveProjectPath(path)) {
+        return switch (resolveForOperations(path)) {
             case PathResult.Err err ->
                 err.message();
             case PathResult.Ok ok -> {
@@ -172,7 +172,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             @P("path to file") String path,
             @P("data that will be added to file") String newStrings
     ) {
-        return switch (resolveProjectPath(path)) {
+        return switch (resolveForOperations(path)) {
             case PathResult.Err err ->
                 err.message();
             case PathResult.Ok ok -> {

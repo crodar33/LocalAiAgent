@@ -72,13 +72,13 @@ public class AgentControlTopComponent extends TopComponent {
     protected final List<FileObject> contextFiles = new ArrayList<>();
     protected final ActionBridge ideActionBridge = new ActionBridge();
     protected final DefaultListModel<FileObject> addedFiles = new DefaultListModel<>();
+    protected Project activeProject;
+    protected Provider aiProvider;
+    protected Provider aiProviderTmp;
 
     static {
         Platform.setImplicitExit(false);
     }
-    protected Project activeProject;
-    protected Provider aiProvider;
-    protected Provider aiProviderTmp;
 
     public AgentControlTopComponent() {
         initComponents();
