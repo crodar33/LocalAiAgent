@@ -17,7 +17,7 @@ package functional;
 
 import base.ForTest;
 import com.crodar.localaiagent.UI.AgentControlTopComponent;
-import com.crodar.localaiagent.settings.AIModelLinck;
+import com.crodar.localaiagent.settings.AIModelLink;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import static com.crodar.localaiagent.settings.SettingsProvider.SETTING_LKEY;
 import java.util.concurrent.Semaphore;
@@ -75,7 +75,7 @@ public class TestSystemMessage extends ForTest {
         provider.put("name", "test");
 
         JSONArray mockModels = new JSONArray();
-        mockModels.add(new AIModelLinck(provider, DEFAULT_TEST_MODEL));
+        mockModels.add(new AIModelLink(provider, DEFAULT_TEST_MODEL));
 
         instance.jUserRequest.setText("How can I call you?");
         instance.jRunButton.doClick();

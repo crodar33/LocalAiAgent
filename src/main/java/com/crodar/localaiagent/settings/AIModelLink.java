@@ -6,12 +6,12 @@ import org.json.simple.JSONObject;
  *
  * @author Danil
  */
-public class AIModelLinck {
+public class AIModelLink {
 
     private final JSONObject provider;
     private final String modelName;
 
-    public AIModelLinck(JSONObject provider, String modelName) {
+    public AIModelLink(JSONObject provider, String modelName) {
         this.provider = provider;
         this.modelName = modelName;
 

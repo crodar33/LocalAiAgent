@@ -3,7 +3,7 @@
 ***
 
 ## Description
-Moduel for use AI agent in NetBeans
+Module for use AI agent in NetBeans
 
 
 ## Features

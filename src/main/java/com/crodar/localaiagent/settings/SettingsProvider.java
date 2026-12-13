@@ -40,8 +40,8 @@ public final class SettingsProvider {
         return new JSONArray();
     }
 
-    public static List<AIModelLinck> getFlatModelsList() {
-        var resultList = new ArrayList<AIModelLinck>();
+    public static List<AIModelLink> getFlatModelsList() {
+        var resultList = new ArrayList<AIModelLink>();
         try {
             var allProvidersSettings = (JSONArray) getProvidersSettings();
             for (Iterator providerIterator = allProvidersSettings.iterator(); providerIterator.hasNext();) {
@@ -49,7 +49,7 @@ public final class SettingsProvider {
                 var models = (JSONArray) settingRow.get("models");
                 for (Iterator it = models.iterator(); it.hasNext();) {
                     JSONObject modelRow = (JSONObject) it.next();
-                    resultList.add(new AIModelLinck(settingRow, (String) modelRow.get("name")));
+                    resultList.add(new AIModelLink(settingRow, (String) modelRow.get("name")));
                 }
             }
         } catch (Exception e) {
@@ -62,7 +62,7 @@ public final class SettingsProvider {
         NbPreferences.forModule(SettingsProvider.class).put(SETTING_LKEY, promtText);
     }
 
-    public static void saveDefaultModel(AIModelLinck model) {
+    public static void saveDefaultModel(AIModelLink model) {
         NbPreferences.forModule(SettingsProvider.class).put(SETTING_DEFAULT_MODEL, model.toString());
     }
 

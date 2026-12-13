@@ -15,9 +15,9 @@
  */
 package com.crodar.localaiagent.provider;
 
-import com.crodar.localaiagent.UI.StatusIndecatorBase;
+import com.crodar.localaiagent.UI.StatusIndicatorBase;
 import com.crodar.localaiagent.service.Assistant;
-import com.crodar.localaiagent.settings.AIModelLinck;
+import com.crodar.localaiagent.settings.AIModelLink;
 import com.crodar.localaiagent.settings.provider.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
@@ -53,11 +53,11 @@ public class LlamaCpp extends Provider {
     protected String reasoningEffort;
     protected Long reasoningBudgetTokens;
     protected StatusIndecator statusIndecator;
-    protected AIModelLinck modelObj;
+    protected AIModelLink modelObj;
     protected final javax.swing.Timer statusCheck = new javax.swing.Timer(500, e -> updateStatus());
 
     @Override
-    public void init(AIModelLinck modelObj) {
+    public void init(AIModelLink modelObj) {
 
         this.modelObj = modelObj;
         JSONParser parser = new JSONParser();
@@ -88,7 +88,7 @@ public class LlamaCpp extends Provider {
                 .httpClientBuilder(middleHttpClientBuilder)
                 .build();
         chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
-        LocalToolProvideer tt = new LocalToolProvideer();
+        LocalToolProvider tt = new LocalToolProvider();
         assistant = AiServices.builder(Assistant.class)
                 .streamingChatModel(chatObject)
                 .chatMemory(chatMemory)
@@ -162,10 +162,10 @@ public class LlamaCpp extends Provider {
                             thoughtBuffer.append("`\n\r\n\r");
                         }
                     }
-                    case AiServiceStreamingEvent.FinalResponseEvent finalMEssage -> {
+                    case AiServiceStreamingEvent.FinalResponseEvent finalMessage -> {
                         synchronized (bufferLock) {
-                            responseTokens = finalMEssage.chatResponse().tokenUsage().totalTokenCount();
-                            String resp = finalMEssage.chatResponse().aiMessage().text();
+                            responseTokens = finalMessage.chatResponse().tokenUsage().totalTokenCount();
+                            String resp = finalMessage.chatResponse().aiMessage().text();
                             resp = resp != null ? resp : "<div class='error'>Model haven't responded by text </div>";
                             responseBuffer.setLength(0);
                             responseBuffer.append(resp);
@@ -190,7 +190,7 @@ public class LlamaCpp extends Provider {
             @Override
 
             public void onError(Throwable throwable) {
-                System.err.println(throwable.getMessage());
+                throwable.printStackTrace();
                 callback.setErrorMessage(throwable.getMessage());
                 callback.senUIUnLock();
             }
@@ -219,7 +219,7 @@ public class LlamaCpp extends Provider {
     }
 
     @Override
-    public StatusIndecatorBase getStatusBar() {
+    public StatusIndicatorBase getStatusBar() {
         if (statusIndecator == null) {
             statusIndecator = new StatusIndecator();
         }

@@ -15,10 +15,10 @@
  */
 package com.crodar.localaiagent.provider;
 
-import com.crodar.localaiagent.UI.StatusIndecatorBase;
+import com.crodar.localaiagent.UI.StatusIndicatorBase;
 import com.crodar.localaiagent.service.Assistant;
 import com.crodar.localaiagent.service.toolchain.AbstractToolchain;
-import com.crodar.localaiagent.settings.AIModelLinck;
+import com.crodar.localaiagent.settings.AIModelLink;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import java.util.List;
@@ -68,7 +68,7 @@ public abstract class Provider {
     static final int MAX_CHAT_MESSAGE_MEMORY = 1024;
     protected OpenAiStreamingChatModel chatObject;
     protected MessageWindowChatMemory chatMemory;
-    protected LocalToolProvideer toolProvider;
+    protected LocalToolProvider toolProvider;
     protected Assistant assistant;
     protected final StringBuilder thoughtBuffer = new StringBuilder();
     protected final StringBuilder responseBuffer = new StringBuilder();
@@ -78,7 +78,7 @@ public abstract class Provider {
     protected long responseTokens = 0;
     protected double tokensPerSecond = 0;
 
-    abstract public void init(AIModelLinck modelObj);
+    abstract public void init(AIModelLink modelObj);
 
     public interface UIUpdate {
 
@@ -106,9 +106,9 @@ public abstract class Provider {
     /**
      * @return the toolProvider
      */
-    public LocalToolProvideer getToolProvider() {
+    public LocalToolProvider getToolProvider() {
         if (toolProvider == null) {
-            toolProvider = new LocalToolProvideer();
+            toolProvider = new LocalToolProvider();
         }
         return toolProvider;
     }
@@ -148,7 +148,7 @@ public abstract class Provider {
         responseTime = System.currentTimeMillis();
     }
 
-    public abstract StatusIndecatorBase getStatusBar();
+    public abstract StatusIndicatorBase getStatusBar();
 
     public record ThinkLevelDisplay(String value, String display) {
 

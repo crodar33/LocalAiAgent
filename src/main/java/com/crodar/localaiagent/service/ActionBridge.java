@@ -45,7 +45,7 @@ public class ActionBridge {
 
     public void openInEditor(String code, String language) {
         try {
-            EditorTab.opentNewTab(code, language);
+            EditorTab.openNewTab(code, language);
         } catch (IOException ex) {
             Exceptions.printStackTrace(ex);
         }

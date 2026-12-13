@@ -89,7 +89,7 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
     void store() {
         SettingsProvider.saveSystemMessage(jSystemMessage.getText());
         if (jDefaultModel.getSelectedItem() != null) {
-            SettingsProvider.saveDefaultModel((AIModelLinck) jDefaultModel.getSelectedItem());
+            SettingsProvider.saveDefaultModel((AIModelLink) jDefaultModel.getSelectedItem());
         }
     }
 
@@ -100,7 +100,7 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
 
     void updateAvailableList() {
         var aiModels = SettingsProvider.getFlatModelsList();
-        var modelsList = (DefaultComboBoxModel<AIModelLinck>) jDefaultModel.getModel();
+        var modelsList = (DefaultComboBoxModel<AIModelLink>) jDefaultModel.getModel();
         modelsList.removeAllElements();
         var lastDefaultModel = SettingsProvider.getDefaultModelName();
         for (var modelObj : aiModels) {
@@ -112,7 +112,7 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
     }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
-    private javax.swing.JComboBox<AIModelLinck> jDefaultModel;
+    private javax.swing.JComboBox<AIModelLink> jDefaultModel;
     private javax.swing.JLabel jLabel1;
     private javax.swing.JLabel jLabel2;
     private javax.swing.JScrollPane jScrollPane1;

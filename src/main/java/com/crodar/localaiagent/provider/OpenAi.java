@@ -15,9 +15,9 @@
  */
 package com.crodar.localaiagent.provider;
 
-import com.crodar.localaiagent.UI.StatusIndecatorBase;
+import com.crodar.localaiagent.UI.StatusIndicatorBase;
 import com.crodar.localaiagent.service.Assistant;
-import com.crodar.localaiagent.settings.AIModelLinck;
+import com.crodar.localaiagent.settings.AIModelLink;
 import com.crodar.localaiagent.settings.provider.ProviderOpenAi;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
@@ -46,7 +46,7 @@ public class OpenAi extends Provider {
     protected String reasoningEffort;
 
     @Override
-    public void init(AIModelLinck modelObj) {
+    public void init(AIModelLink modelObj) {
 
         JSONParser parser = new JSONParser();
         HttpBuilder middleHttpClientBuilder = new HttpBuilder(json -> {
@@ -128,10 +128,10 @@ public class OpenAi extends Provider {
                             thoughtBuffer.append("`\n\r\n\r");
                         }
                     }
-                    case AiServiceStreamingEvent.FinalResponseEvent finalMEssage -> {
+                    case AiServiceStreamingEvent.FinalResponseEvent finalMessage -> {
                         synchronized (bufferLock) {
-                            responseTokens = finalMEssage.chatResponse().tokenUsage().totalTokenCount();
-                            String resp = finalMEssage.chatResponse().aiMessage().text();
+                            responseTokens = finalMessage.chatResponse().tokenUsage().totalTokenCount();
+                            String resp = finalMessage.chatResponse().aiMessage().text();
                             resp = resp != null ? resp : "<div class='error'>Model haven't responded by text </div>";
                             responseBuffer.setLength(0);
                             responseBuffer.append(resp);
@@ -156,7 +156,7 @@ public class OpenAi extends Provider {
             @Override
 
             public void onError(Throwable throwable) {
-                System.err.println(throwable.getMessage());
+                throwable.printStackTrace();
                 callback.setErrorMessage(throwable.getMessage());
                 callback.senUIUnLock();
             }
@@ -184,7 +184,7 @@ public class OpenAi extends Provider {
     }
 
     @Override
-    public StatusIndecatorBase getStatusBar() {
+    public StatusIndicatorBase getStatusBar() {
         return null;
     }
 

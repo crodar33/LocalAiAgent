@@ -28,12 +28,12 @@ import org.commonmark.renderer.html.HtmlWriter;
  *
  * @author Danil
  */
-public class HtmlModivfer implements NodeRenderer {
+public class HtmlModifer implements NodeRenderer {
 
     private final HtmlWriter html;
     private final HtmlNodeRendererContext context;
 
-    public HtmlModivfer(HtmlNodeRendererContext context) {
+    public HtmlModifer(HtmlNodeRendererContext context) {
         this.context = context;
         this.html = context.getWriter();
     }

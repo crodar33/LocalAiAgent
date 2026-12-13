@@ -17,7 +17,7 @@ package functional;
 
 import base.ForTest;
 import com.crodar.localaiagent.UI.AgentControlTopComponent;
-import com.crodar.localaiagent.settings.AIModelLinck;
+import com.crodar.localaiagent.settings.AIModelLink;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -67,7 +67,7 @@ public class TestMemory extends ForTest {
         provider.put("name", "test");
 
         JSONArray mockModels = new JSONArray();
-        mockModels.add(new AIModelLinck(provider, DEFAULT_TEST_MODEL));
+        mockModels.add(new AIModelLink(provider, DEFAULT_TEST_MODEL));
 
         TestableComponent instance = new TestableComponent();
         /* Step 1 */
