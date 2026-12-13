@@ -8,24 +8,32 @@
     <build>
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.netbeans.utilities</groupId>
                 <artifactId>nbm-maven-plugin</artifactId>
                 <version>14.4</version>
                 <extensions>true</extensions>
+                <configuration>
+                    <moduleDependencies>
+                        <dependency>
+                            <id>org.netbeans.api:org-netbeans-libs-javafx</id>
+                            <type>spec</type>
+                        </dependency>
+                    </moduleDependencies>
+                    <publicPackages>
+                        <publicPackage>javafx.**</publicPackage>
+                    </publicPackages>
+                    <useOSGiDependencies>false</useOSGiDependencies>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.15.0</version>
-                <configuration>
-                    <compilerArgs>
-                        <arg>--module-path</arg>
-                        <arg>${settings.localRepository}/org/openjfx/javafx-controls/${javafx.version}</arg>
-                        <!--<arg>${settings.localRepository}/org/openjfx/javafx-web/${javafx.version}</arg>-->
-                        <arg>--add-modules</arg>
-                        <arg>javafx.controls</arg>
-                    </compilerArgs>
-                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -177,19 +185,38 @@
             <version>${openide.version}</version>
         </dependency>
         <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-openide-modules</artifactId>
+            <version>${openide.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-netbeans-libs-javafx</artifactId>
+            <version>${openide.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-base</artifactId>
+            <version>${javafx.version}</version>
+            <type>jar</type>
+        </dependency>
+        <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-swing</artifactId>
             <version>${javafx.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
             <version>${javafx.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-web</artifactId>
             <version>${javafx.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.commonmark</groupId>
@@ -221,9 +248,9 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>21</maven.compiler.release>
         <excluded.groups>manual</excluded.groups>
-        <javafx.version>21.0.12</javafx.version>
+        <javafx.version>23.0.2</javafx.version>
         <langchain4j.version>1.24.1</langchain4j.version>
         <commonmark.version>0.30.1</commonmark.version>
-        <openide.version>RELEASE300</openide.version>
+        <openide.version>RELEASE320</openide.version>
     </properties>
 </project>
