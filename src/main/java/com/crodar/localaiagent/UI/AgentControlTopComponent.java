@@ -5,7 +5,7 @@ import com.crodar.localaiagent.provider.ProviderRegistry;
 import com.crodar.localaiagent.service.ActionBridge;
 import com.crodar.localaiagent.service.EditorTab;
 import com.crodar.localaiagent.service.HtmlRender;
-import com.crodar.localaiagent.settings.AIModelLinck;
+import com.crodar.localaiagent.settings.AIModelLink;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import java.io.IOException;
 import java.io.InputStream;
@@ -85,7 +85,7 @@ public class AgentControlTopComponent extends TopComponent {
         setToolTipText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "HINT_AgentControlTopComponent"));
 
         /* fill models for select */
-        var modelsList = (DefaultComboBoxModel<AIModelLinck>) jSelectedModel.getModel();
+        var modelsList = (DefaultComboBoxModel<AIModelLink>) jSelectedModel.getModel();
         modelsList.removeAllElements();
         var lastDefaultModel = SettingsProvider.getDefaultModelName();
         for (var modelObj : SettingsProvider.getFlatModelsList()) {
@@ -100,7 +100,7 @@ public class AgentControlTopComponent extends TopComponent {
         initResponseRender();
         initDAD();
         jFilesPanel.setVisible(false);
-        jLinkedProkectTitle.setVisible(false);
+        jLinkedProjectTitle.setVisible(false);
     }
 
     /**
@@ -134,7 +134,7 @@ public class AgentControlTopComponent extends TopComponent {
         label2 = new java.awt.Label();
         jSelectedModel = new javax.swing.JComboBox<>();
         label1 = new java.awt.Label();
-        jLinkedProkectTitle = new javax.swing.JLabel();
+        jLinkedProjectTitle = new javax.swing.JLabel();
         jModelStatus = new javax.swing.JPanel();
 
         jSplitPane1.setDividerLocation(240);
@@ -247,7 +247,7 @@ public class AgentControlTopComponent extends TopComponent {
 
         label1.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label1.text")); // NOI18N
 
-        org.openide.awt.Mnemonics.setLocalizedText(jLinkedProkectTitle, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jLinkedProkectTitle.text")); // NOI18N
+        org.openide.awt.Mnemonics.setLocalizedText(jLinkedProjectTitle, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jLinkedProjectTitle.text")); // NOI18N
 
         javax.swing.GroupLayout jModelStatusLayout = new javax.swing.GroupLayout(jModelStatus);
         jModelStatus.setLayout(jModelStatusLayout);
@@ -269,7 +269,7 @@ public class AgentControlTopComponent extends TopComponent {
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(jSettingsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addComponent(jSelectedModel, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(jLinkedProkectTitle))
+                    .addComponent(jLinkedProjectTitle))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jModelStatus, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
@@ -294,7 +294,7 @@ public class AgentControlTopComponent extends TopComponent {
                         .addComponent(jThinkLevel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addComponent(jUseToolchain)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jLinkedProkectTitle)
+                .addComponent(jLinkedProjectTitle)
                 .addGap(0, 4, Short.MAX_VALUE))
         );
 
@@ -422,7 +422,7 @@ public class AgentControlTopComponent extends TopComponent {
 
     }
 
-    public void updateUiMessage(String thougthMessage, String responseMessage) {
+    public void updateUiMessage(String thoughtMessage, String responseMessage) {
         boolean autoScroll = jAutoScroll.isSelected();
         Platform.runLater(() -> {
             Document doc = webView.getEngine().getDocument();
@@ -435,7 +435,7 @@ public class AgentControlTopComponent extends TopComponent {
             String html;
             try {
                 html = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-                html = html.replace("{{thoughtHTML}}", htmlRender.toHtml(thougthMessage))
+                html = html.replace("{{thoughtHTML}}", htmlRender.toHtml(thoughtMessage))
                         .replace("{{userMessage}}", lastUserMessage)
                         .replace("{{messageHTML}}", htmlRender.toHtml(responseMessage))
                         .replace("{{tokenUsed}}", String.valueOf(aiProvider.getResponseTokens()))
@@ -513,7 +513,7 @@ public class AgentControlTopComponent extends TopComponent {
             return;
         }
         if (aiProviderTmp != null) {
-            AIModelLinck modelObj = (AIModelLinck) jSelectedModel.getSelectedItem();
+            AIModelLink modelObj = (AIModelLink) jSelectedModel.getSelectedItem();
             aiProvider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
             aiProvider.init(modelObj);
             aiProviderTmp = null;
@@ -542,8 +542,8 @@ public class AgentControlTopComponent extends TopComponent {
 
         prompt += lastUserMessage;
 
-        Provider.ThinkLevelDisplay tninkLevel = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
-        aiProvider.setReasoningEffort(tninkLevel.value());
+        Provider.ThinkLevelDisplay thinkLevel = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
+        aiProvider.setReasoningEffort(thinkLevel.value());
         aiProvider.request(prompt, null, new Provider.UIUpdate() {
             @Override
             public void senUIUnLock() {
@@ -565,7 +565,7 @@ public class AgentControlTopComponent extends TopComponent {
         Platform.runLater(() -> {
             try {
                 String html = (String) webView.getEngine().executeScript("document.documentElement.outerHTML");
-                EditorTab.opentNewTab(html);
+                EditorTab.openNewTab(html);
             } catch (IOException ex) {
                 Exceptions.printStackTrace(ex);
             }
@@ -576,7 +576,7 @@ public class AgentControlTopComponent extends TopComponent {
         if (evt.getStateChange() == ItemEvent.DESELECTED || aiProvider == null) {
             return;
         }
-        AIModelLinck modelObj = (AIModelLinck) jSelectedModel.getSelectedItem();
+        AIModelLink modelObj = (AIModelLink) jSelectedModel.getSelectedItem();
         aiProviderTmp = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
         aiProviderTmp.init(modelObj);
 
@@ -599,7 +599,7 @@ public class AgentControlTopComponent extends TopComponent {
     private javax.swing.JButton jButton1;
     private javax.swing.JPanel jFilesPanel;
     private javax.swing.JLabel jLabel1;
-    private javax.swing.JLabel jLinkedProkectTitle;
+    private javax.swing.JLabel jLinkedProjectTitle;
     private javax.swing.JPanel jModelStatus;
     private javax.swing.JPanel jPanel1;
     private javax.swing.JPanel jPanelWeb;
@@ -607,7 +607,7 @@ public class AgentControlTopComponent extends TopComponent {
     public javax.swing.JButton jRunButton;
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JScrollPane jScrollPane2;
-    private javax.swing.JComboBox<AIModelLinck> jSelectedModel;
+    private javax.swing.JComboBox<AIModelLink> jSelectedModel;
     private javax.swing.JPanel jSettingsPanel;
     private javax.swing.JSplitPane jSplitPane1;
     private javax.swing.JButton jStopButton;
@@ -643,7 +643,7 @@ public class AgentControlTopComponent extends TopComponent {
     }
 
     private void initAiModel() {
-        AIModelLinck modelObj = (AIModelLinck) jSelectedModel.getSelectedItem();
+        AIModelLink modelObj = (AIModelLink) jSelectedModel.getSelectedItem();
         if (modelObj == null) {
             jRunButton.setEnabled(false);
             return;
@@ -659,7 +659,7 @@ public class AgentControlTopComponent extends TopComponent {
         jThinkLevel.setModel(new javax.swing.DefaultComboBoxModel<>(aiProvider.getThinkLevelList()));
     }
 
-    private void updateStatusBar(StatusIndecatorBase newStatusBar) {
+    private void updateStatusBar(StatusIndicatorBase newStatusBar) {
         if (newStatusBar == null) {
             jModelStatus.setVisible(false);
         } else {
@@ -827,8 +827,8 @@ public class AgentControlTopComponent extends TopComponent {
 
     public void setActiveProject(Project newProject) {
         activeProject = newProject;
-        jLinkedProkectTitle.setText(ProjectUtils.getInformation(activeProject).getDisplayName());
-        jLinkedProkectTitle.setVisible(true);
+        jLinkedProjectTitle.setText(ProjectUtils.getInformation(activeProject).getDisplayName());
+        jLinkedProjectTitle.setVisible(true);
         aiProvider.getToolProvider().setActiveProject(activeProject);
     }
 }

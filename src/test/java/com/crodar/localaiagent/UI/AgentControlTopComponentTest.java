@@ -16,7 +16,7 @@
 package com.crodar.localaiagent.UI;
 
 import base.ForTest;
-import com.crodar.localaiagent.settings.AIModelLinck;
+import com.crodar.localaiagent.settings.AIModelLink;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -65,7 +65,7 @@ public class AgentControlTopComponentTest extends ForTest {
         provider.put("name", "test");
 
         JSONArray mockModels = new JSONArray();
-        mockModels.add(new AIModelLinck(provider, DEFAULT_TEST_MODEL));
+        mockModels.add(new AIModelLink(provider, DEFAULT_TEST_MODEL));
 
         TestableComponent instance = new TestableComponent();
         instance.jUserRequest.setText("hello");

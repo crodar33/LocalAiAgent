@@ -21,6 +21,6 @@ import javax.swing.JComponent;
  *
  * @author Danil
  */
-public abstract class StatusIndecatorBase extends JComponent {
+public abstract class StatusIndicatorBase extends JComponent {
 
 }

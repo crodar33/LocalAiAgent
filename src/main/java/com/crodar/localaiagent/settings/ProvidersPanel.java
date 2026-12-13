@@ -140,7 +140,7 @@ final class ProvidersPanel extends javax.swing.JPanel {
             ProviderBase provider = jProvidersList.getSelectedValue();
             cl.show(jPanelRight, provider.getUid());
         } catch (Exception e) {
-            System.err.println(e);
+            e.printStackTrace();
         }
     }//GEN-LAST:event_jProvidersListValueChanged
 
@@ -151,7 +151,7 @@ final class ProvidersPanel extends javax.swing.JPanel {
             jPanelRight.remove(provider);
             controller.changed();
         } catch (Exception e) {
-            System.err.println(e);
+            e.printStackTrace();
         }
     }//GEN-LAST:event_jRemoveProviderMenuItemActionPerformed
 

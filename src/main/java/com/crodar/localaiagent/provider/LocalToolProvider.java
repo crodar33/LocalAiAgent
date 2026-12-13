@@ -36,12 +36,12 @@ import org.netbeans.api.project.Project;
  *
  * @author Danil
  */
-public class LocalToolProvideer implements ToolProvider {
+public class LocalToolProvider implements ToolProvider {
 
     protected boolean toolsEnabled = false;
     private final List<AbstractToolchain> toolList;
 
-    public LocalToolProvideer() {
+    public LocalToolProvider() {
         toolList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain());
     }
 
@@ -75,11 +75,11 @@ public class LocalToolProvideer implements ToolProvider {
                         return name.equals(toolName);
                     })
                     .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("Метод для инструмента не найден: " + toolName));
+                    .orElseThrow(() -> new IllegalArgumentException("Method wasn't found: " + toolName));
 
             return new DefaultToolExecutor(toolchain, method);
         } catch (SecurityException e) {
-            throw new RuntimeException("Не удалось создать executor для инструмента: " + toolName, e);
+            throw new RuntimeException("Unable create executor for tool: " + toolName, e);
         }
     }
 

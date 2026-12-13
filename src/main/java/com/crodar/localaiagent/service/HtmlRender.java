@@ -43,7 +43,7 @@ public class HtmlRender {
                 .build();
 
         render = HtmlRenderer.builder()
-                .nodeRendererFactory(context -> new HtmlModivfer(context))
+                .nodeRendererFactory(context -> new HtmlModifer(context))
                 .extensions(extensions)
                 .build();
     }

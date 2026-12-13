@@ -28,11 +28,11 @@ import org.openide.loaders.DataObject;
  */
 public class EditorTab {
 
-    public static void opentNewTab(String text) throws IOException {
-        opentNewTab(text, "");
+    public static void openNewTab(String text) throws IOException {
+        openNewTab(text, "");
     }
 
-    public static void opentNewTab(String text, String ext) throws IOException {
+    public static void openNewTab(String text, String ext) throws IOException {
         var memoryFs = FileUtil.createMemoryFileSystem();
         var virtualFile = memoryFs.getRoot().createData("test" + System.nanoTime(), ext.isEmpty() ? "txt" : ext);
         try (OutputStream fileOS = virtualFile.getOutputStream()) {

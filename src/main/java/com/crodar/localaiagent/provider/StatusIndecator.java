@@ -15,7 +15,7 @@
  */
 package com.crodar.localaiagent.provider;
 
-import com.crodar.localaiagent.UI.StatusIndecatorBase;
+import com.crodar.localaiagent.UI.StatusIndicatorBase;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
@@ -26,7 +26,7 @@ import java.awt.RenderingHints;
  *
  * @author Danil
  */
-public class StatusIndecator extends StatusIndecatorBase {
+public class StatusIndecator extends StatusIndicatorBase {
 
     public enum Status {
         ONLINE, OFFLINE, LOADING
