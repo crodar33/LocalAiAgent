@@ -8,9 +8,16 @@ Module for use AI agent in NetBeans
 
 ## Features
 
-- [x] Different AI provider
+- [~] Different AI provider
 - [x] Pretty result output
-- [ ] Netbeans toolchain
+- [~] Netbeans toolchain
 - [ ] Voice input
 - [ ] Preconfigured profiles for develop
 - [ ] Sub agents run
+
+
+It will be developed by my self needs. Main target is for use llama.cpp 
+provider for agent usage.
+
+
+![screen](screen.jpg)
