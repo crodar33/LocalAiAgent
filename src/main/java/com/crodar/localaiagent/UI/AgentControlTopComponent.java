@@ -1,6 +1,5 @@
 package com.crodar.localaiagent.UI;
 
-import com.crodar.localaiagent.provider.OpenAi;
 import com.crodar.localaiagent.provider.Provider;
 import com.crodar.localaiagent.provider.ProviderRegistry;
 import com.crodar.localaiagent.service.ActionBridge;
@@ -645,6 +644,10 @@ public class AgentControlTopComponent extends TopComponent {
 
     private void initAiModel() {
         AIModelLinck modelObj = (AIModelLinck) jSelectedModel.getSelectedItem();
+        if (modelObj == null) {
+            jRunButton.setEnabled(false);
+            return;
+        }
         aiProvider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
         aiProvider.init(modelObj);
 
