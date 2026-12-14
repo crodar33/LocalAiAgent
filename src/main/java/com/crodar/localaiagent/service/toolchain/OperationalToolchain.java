@@ -18,6 +18,7 @@ package com.crodar.localaiagent.service.toolchain;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import java.io.IOException;
+import org.openide.filesystems.FileObject;
 import org.openide.filesystems.FileUtil;
 import org.openide.util.Exceptions;
 
@@ -26,6 +27,16 @@ import org.openide.util.Exceptions;
  * @author Danil
  */
 public class OperationalToolchain extends AbstractToolchain {
+
+    /**
+     * Recursively deletes folder contents first, then the object itself.
+     */
+    private static void deleteRecursively(FileObject fo) throws IOException {
+        for (FileObject child : fo.getChildren()) {
+            deleteRecursively(child);
+        }
+        fo.delete();
+    }
 
     @Tool("Delete file or directory")
     public String deleteFile(
@@ -47,7 +58,8 @@ public class OperationalToolchain extends AbstractToolchain {
                     if (ok.file().isFolder() && !shouldRecurse) {
                         yield "Recursive flag wasn't set";
                     }
-                    ok.file().delete();
+                    // delete recursively: first folder contents, then the object itself
+                    deleteRecursively(ok.file());
                     yield "Path removed";
                 } catch (IOException ex) {
                     Exceptions.printStackTrace(ex);

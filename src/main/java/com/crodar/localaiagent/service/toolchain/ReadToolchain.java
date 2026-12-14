@@ -115,12 +115,12 @@ public class ReadToolchain extends AbstractToolchain {
                 String line;
                 int n = 0;
                 while ((line = br.readLine()) != null) {
-                    if (n > start) {
-                        content.append(line).append('\n');
-                    }
                     n++;
                     if (n > end) {
                         break;
+                    }
+                    if (n >= start) {
+                        content.append(line).append('\n');
                     }
                 }
             }
