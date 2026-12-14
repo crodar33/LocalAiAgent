@@ -114,7 +114,7 @@ public class AgentControlTopComponent extends TopComponent {
         jSplitPane1 = new javax.swing.JSplitPane();
         jPanelWeb = new javax.swing.JPanel();
         jLabel1 = new javax.swing.JLabel();
-        jPanel1 = new javax.swing.JPanel();
+        JPanelUserUi = new javax.swing.JPanel();
         jPromptPanel = new javax.swing.JPanel();
         label3 = new java.awt.Label();
         jScrollPane2 = new javax.swing.JScrollPane();
@@ -137,8 +137,8 @@ public class AgentControlTopComponent extends TopComponent {
         jLinkedProjectTitle = new javax.swing.JLabel();
         jModelStatus = new javax.swing.JPanel();
 
-        jSplitPane1.setDividerLocation(240);
         jSplitPane1.setOrientation(javax.swing.JSplitPane.VERTICAL_SPLIT);
+        jSplitPane1.setResizeWeight(1.0);
 
         org.openide.awt.Mnemonics.setLocalizedText(jLabel1, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jLabel1.text")); // NOI18N
 
@@ -149,7 +149,7 @@ public class AgentControlTopComponent extends TopComponent {
             .addGroup(jPanelWebLayout.createSequentialGroup()
                 .addGap(162, 162, 162)
                 .addComponent(jLabel1)
-                .addContainerGap(342, Short.MAX_VALUE))
+                .addContainerGap(345, Short.MAX_VALUE))
         );
         jPanelWebLayout.setVerticalGroup(
             jPanelWebLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -160,6 +160,10 @@ public class AgentControlTopComponent extends TopComponent {
         );
 
         jSplitPane1.setLeftComponent(jPanelWeb);
+        jPanelWeb.getAccessibleContext().setAccessibleName(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jPanelWeb.AccessibleContext.accessibleName")); // NOI18N
+        jPanelWeb.getAccessibleContext().setAccessibleDescription(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jPanelWeb.AccessibleContext.accessibleDescription")); // NOI18N
+
+        JPanelUserUi.setLayout(new java.awt.GridBagLayout());
 
         jPromptPanel.setLayout(new java.awt.BorderLayout());
 
@@ -167,10 +171,19 @@ public class AgentControlTopComponent extends TopComponent {
         jPromptPanel.add(label3, java.awt.BorderLayout.PAGE_START);
 
         jUserRequest.setColumns(20);
+        jUserRequest.setLineWrap(true);
         jUserRequest.setRows(5);
         jScrollPane2.setViewportView(jUserRequest);
 
         jPromptPanel.add(jScrollPane2, java.awt.BorderLayout.CENTER);
+
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 0;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.BOTH;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.weighty = 1.0;
+        JPanelUserUi.add(jPromptPanel, gridBagConstraints);
 
         jFilesPanel.setLayout(new java.awt.BorderLayout());
 
@@ -181,6 +194,12 @@ public class AgentControlTopComponent extends TopComponent {
         jScrollPane1.setViewportView(JAddedFilesList);
 
         jFilesPanel.add(jScrollPane1, java.awt.BorderLayout.LINE_END);
+
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 1;
+        gridBagConstraints.gridy = 0;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.VERTICAL;
+        JPanelUserUi.add(jFilesPanel, gridBagConstraints);
 
         jActionPanel.setLayout(new java.awt.GridBagLayout());
 
@@ -229,6 +248,12 @@ public class AgentControlTopComponent extends TopComponent {
         gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
         gridBagConstraints.insets = new java.awt.Insets(6, 0, 0, 0);
         jActionPanel.add(jStopButton, gridBagConstraints);
+
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 2;
+        gridBagConstraints.gridy = 0;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.VERTICAL;
+        JPanelUserUi.add(jActionPanel, gridBagConstraints);
 
         org.openide.awt.Mnemonics.setLocalizedText(jUseToolchain, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jUseToolchain.text")); // NOI18N
         jUseToolchain.addActionListener(new java.awt.event.ActionListener() {
@@ -295,40 +320,17 @@ public class AgentControlTopComponent extends TopComponent {
                         .addComponent(jUseToolchain)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jLinkedProjectTitle)
-                .addGap(0, 4, Short.MAX_VALUE))
+                .addGap(0, 0, Short.MAX_VALUE))
         );
 
-        javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
-        jPanel1.setLayout(jPanel1Layout);
-        jPanel1Layout.setHorizontalGroup(
-            jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(jPanel1Layout.createSequentialGroup()
-                .addContainerGap()
-                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(jPanel1Layout.createSequentialGroup()
-                        .addComponent(jPromptPanel, javax.swing.GroupLayout.DEFAULT_SIZE, 284, Short.MAX_VALUE)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(jFilesPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(jActionPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                    .addComponent(jSettingsPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-                .addContainerGap())
-        );
-        jPanel1Layout.setVerticalGroup(
-            jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(jPanel1Layout.createSequentialGroup()
-                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(jActionPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                    .addGroup(jPanel1Layout.createSequentialGroup()
-                        .addContainerGap()
-                        .addComponent(jFilesPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-                    .addComponent(jPromptPanel, javax.swing.GroupLayout.Alignment.TRAILING, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jSettingsPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(57, 57, 57))
-        );
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 1;
+        gridBagConstraints.gridwidth = 3;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        JPanelUserUi.add(jSettingsPanel, gridBagConstraints);
 
-        jSplitPane1.setRightComponent(jPanel1);
+        jSplitPane1.setRightComponent(JPanelUserUi);
 
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(this);
         this.setLayout(layout);
@@ -595,6 +597,7 @@ public class AgentControlTopComponent extends TopComponent {
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JList<FileObject> JAddedFilesList;
+    private javax.swing.JPanel JPanelUserUi;
     private javax.swing.JPanel jActionPanel;
     private javax.swing.JCheckBox jAutoScroll;
     private javax.swing.JButton jButton1;
@@ -602,7 +605,6 @@ public class AgentControlTopComponent extends TopComponent {
     private javax.swing.JLabel jLabel1;
     private javax.swing.JLabel jLinkedProjectTitle;
     private javax.swing.JPanel jModelStatus;
-    private javax.swing.JPanel jPanel1;
     private javax.swing.JPanel jPanelWeb;
     private javax.swing.JPanel jPromptPanel;
     public javax.swing.JButton jRunButton;
