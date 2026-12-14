@@ -1,0 +1,155 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository.
+
+## Project Overview
+
+**LocalAIAgent** is an Apache NetBeans module (plugin) that embeds an AI
+assistant/agent inside the NetBeans IDE. The agent talks to a local or remote
+LLM (primary target: llama.cpp server, OpenAI-compatible APIs), renders
+streaming results in a NetBeans TopComponent, and can operate on the open
+project through a set of "toolchain" tools (read files, write/update files,
+project operations).
+
+- Maven `nbm` packaging built with `nbm-maven-plugin`.
+- Java 21 (`maven.compiler.release=21`), UTF-8 source encoding.
+- OpenIDE/NetBeans API version: `RELEASE320` (property `openide.version`).
+- Key libraries: langchain4j (1.24.1, OpenAI/Ollama connectors, JDK HTTP
+  client), JavaFX 23 (WebView for rich rendering), commonmark (Markdown ->
+  HTML), logback, NetBeans Options API.
+- **All code, identifiers, comments, Javadoc, commit messages, and user-facing
+  text must be written in English.** The only exception is localization:
+  other languages are allowed in translation resources (e.g. localized
+  `Bundle_XX.properties` files and translated UI strings).
+- If you find non-English comments or strings in code, translate them to
+  English as part of the change. Non-English text in translation files is
+  acceptable — do not "fix" it.
+  the codebase (including Bundle.properties, HTML templates, and pom.xml).
+- If you find non-English comments or strings while editing a file, translate
+  them to English as part of the change.
+
+## Build and Run Commands
+
+Use the Maven wrapper (do not assume a system Maven install):
+
+```bash
+# Full build (compiles, generates manifest, runs tests)
+./mvnw clean install          # Linux/macOS
+mvnw.cmd clean install        # Windows
+
+# Run tests only (JUnit 5; the "manual" group is excluded by default)
+./mvnw test
+
+# Launch a sandbox NetBeans IDE with the module installed
+./mvnw nbm:run-ide
+
+# Build a .nbm plugin archive
+./mvnw nbm:nbm
+```
+
+Notes:
+- `pom.xml` defines `<excluded.groups>manual</excluded.groups>`; tests tagged
+  `manual` are skipped by `mvn test`.
+- There is no CI configuration in this repository; verify changes locally with
+  `./mvnw clean install`.
+
+## Repository Layout
+
+```
+pom.xml                         Maven build, dependency versions in <properties>
+mvnw / mvnw.cmd / .mvn/         Maven wrapper
+src/main/java/...               Module source code
+src/main/nbm/manifest.mf        NetBeans module manifest (OpenIDE-Module headers)
+src/main/resources/             Bundle.properties, icons, HTML templates,
+                                META-INF/services (ServiceLoader registrations)
+resourses/                      Extra icons (note: directory name is spelled
+                                "resourses" intentionally; do not rename)
+lib/                            Locally installed jar artifacts (e.g.
+                                org-openide-awt SNAPSHOT); do not edit
+readme.md                       User-facing feature list
+```
+
+Package layout under `com.crodar.localaiagent`:
+
+| Package | Purpose |
+|---|---|
+| `UI` | TopComponent (`AgentControlTopComponent` + `.form`), actions, status indicators |
+| `action` | NetBeans actions (e.g. `NewAgent`) |
+| `provider` | LLM providers (`Provider` abstract base, `OpenAi`, `LlamaCpp`), `ProviderRegistry`, `LocalToolProvider` (langchain4j tools), custom HTTP client |
+| `service` | `Assistant` (langchain4j AiServices), rendering (`HtmlRender`, `HtmlModifer`), editor tab glue |
+| `service.toolchain` | Agent-operable project tools: `ReadToolchain`, `WriteUpdateToolchain`, `OperationalToolchain` (base: `AbstractToolchain`) |
+| `settings` | Options API panels (`BaseSettingsPanel`, `ProvidersPanel`, `FileFilterPanel` + `.form` files), `SettingsProvider` static config facade |
+
+## Architecture Notes
+
+### Providers
+- `Provider` is an abstract base for LLM backends. It holds a streaming
+  `OpenAiStreamingChatModel`, `MessageWindowChatMemory`, thought/response
+  `StringBuilder` buffers (guarded by `bufferLock`), and token statistics.
+- Providers are discovered via `java.util.ServiceLoader`. When adding a new
+  provider class you **must** register it in
+  `src/main/resources/META-INF/services/com.crodar.localaiagent.provider.Provider`
+  and give it a no-arg constructor (it is instantiated reflectively by
+  `ProviderRegistry.build(String key)`, keyed by simple class name).
+
+### Toolchain (agent tools)
+- All project file access goes through `AbstractToolchain.resolveForOperations`
+  / `resolveForCreate`, which:
+  - resolves paths **inside the active project root only** (paths escaping via
+    `..` are rejected),
+  - apply user-configurable filters: hidden segments (no access at all) and
+    read-only segments (no writes/creates).
+- Preserve these security invariants in any new tool: never allow the agent to
+  touch files outside the project root or into hidden/read-only paths.
+- After changing filter semantics, remember `reloadFileFilters()` re-reads
+  settings from `SettingsProvider`.
+
+### UI
+- `AgentControlTopComponent` is the main window; chat output is rendered as
+  HTML inside a JavaFX WebView (templates: `ui.html`, `ui_row.html`,
+  `ui_row_wrapper.html`; Markdown rendered with commonmark).
+- Streaming updates arrive via `Provider.UIUpdate` callbacks and Flow
+  subscriptions; `stopCommunication()` cancels the current stream. UI updates
+  must be dispatched on the EDT (Event Dispatch Thread).
+- `.form` files are NetBeans GUI Builder forms paired with their `.java`
+  classes. Edit both consistently; keep field names in sync, and avoid
+  reformatting `.form` XML gratuitously.
+
+### Settings
+- Options panels follow the NetBeans pattern: `XxxPanel` (Swing GUI) +
+  `XxxOptionsPanelController` (OptionController). `SettingsProvider` is the
+  static facade for reading/writing configuration.
+- UI strings belong in the matching `Bundle.properties`
+  (`OpenIDE-Module-Localizing-Bundle` / `Bundle.properties` mechanism), not
+  hardcoded in Java.
+
+## Conventions
+
+- Every new Java file starts with the existing Apache License 2.0 header used
+  throughout the project (see any source file for the exact template).
+- Follow existing style: 4-space indentation, `record` types for value holders,
+  sealed interfaces for result types (see `PathResult` / `NewPathResult`).
+- Javadoc is present on public API; keep it updated in English.
+- Dependencies and versions are centralized in `pom.xml` `<properties>`; do not
+  hardcode versions in `<dependency>` blocks when a property exists.
+- Do not add OSGi-style dependency metadata: the build uses
+  `useOSGiDependencies=false`.
+- Icons live next to the code in `src/main/resources` (mirroring the package
+  path) and in `resourses/` at the root; reference them by NetBeans icon path.
+
+## Testing
+
+- JUnit 5 + Mockito (`mockito-inline`, supports static mocking). Test scope only.
+- Tag long-running/manual tests with the `manual` group so they stay excluded
+  from the default `./mvnw test` run.
+
+## Things to Avoid
+
+- Do not rename the `resourses` directory or reorganize package structure
+  without being asked.
+- Do not change `openide.version`, the NetBeans module manifest requirements,
+  or the `publicPackages` (`javafx.**`) in `pom.xml` casually; these affect
+- Never introduce non-English text outside of translation resources (see Language Policy above).
+- Do not bypass `ProviderRegistry`/`ServiceLoader` to hardcode provider
+  selection.
+- Never introduce non-English text anywhere (see Language Policy above).
