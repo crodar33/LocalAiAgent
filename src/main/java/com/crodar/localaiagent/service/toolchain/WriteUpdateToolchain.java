@@ -22,6 +22,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.openide.filesystems.FileObject;
 import org.openide.filesystems.FileUtil;
 import org.openide.util.Exceptions;
 
@@ -92,7 +93,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                     }
                     file = ok.parent().createData(ok.name());
                     try (OutputStream os = file.getOutputStream()) {
-                        os.write(data.getBytes());
+                        os.write(data.getBytes(StandardCharsets.UTF_8));
                         os.close();
                     }
                     yield "File %s was created and %d bytes was written".formatted(path, data.getBytes(StandardCharsets.UTF_8).length);
@@ -108,6 +109,15 @@ public class WriteUpdateToolchain extends AbstractToolchain {
 //    public String applyPatch(@P("path to requestd file") String path) {
 //        throw new NotImplementedException();
 //    }
+    private static void writeLines(FileObject file, List<String> lines) throws IOException {
+        try (OutputStream os = file.getOutputStream()) {
+            for (String line : lines) {
+                os.write(line.getBytes(StandardCharsets.UTF_8));
+                os.write("\n".getBytes(StandardCharsets.UTF_8));
+            }
+        }
+    }
+
     @Tool("Replace lines in the file")
     public String replaceInFile(
             @P("path to file") String path,
@@ -124,7 +134,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                         yield "File %s isn't exist".formatted(path);
                     }
                     var lines = ok.file().asLines();
-                    if (start < 1 || end > lines.size() || start > end) {
+                    if (start < 1 || end > lines.size() || start > end + 1) {
                         yield "Wrong lines range";
                     }
 
@@ -133,13 +143,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                     result.add(newStrings);
                     result.addAll(lines.subList(end, lines.size()));
 
-                    try (OutputStream os = ok.file().getOutputStream()) {
-                        for (String line : result) {
-                            os.write(line.getBytes());
-                            os.write("\n".getBytes());
-                        }
-                        os.close();
-                    }
+                    writeLines(ok.file(), result);
                     yield "Linse from %d to %d was replaced in file %s".formatted(start, end, path);
                 } catch (IOException ex) {
                     Exceptions.printStackTrace(ex);
@@ -153,9 +157,9 @@ public class WriteUpdateToolchain extends AbstractToolchain {
     public String insertAtLine(
             @P("path to file") String path,
             @P("line") int line,
-            @P("data that will be inserted to line") String newStrings
+            @P("data that will be inserted after the line") String newStrings
     ) {
-        return replaceInFile(path, line, line, newStrings);
+        return replaceInFile(path, line + 1, line, newStrings);
     }
 
     @Tool("Remove lines from file")
@@ -164,7 +168,31 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             @P("start line") int start,
             @P("end line") int end
     ) {
-        return replaceInFile(path, start, end, "");
+        return switch (resolveForOperations(path)) {
+            case PathResult.Err err ->
+                err.message();
+            case PathResult.Ok ok -> {
+                try {
+                    if (!ok.file().isValid()) {
+                        yield "File %s isn't exist".formatted(path);
+                    }
+                    var lines = ok.file().asLines();
+                    if (start < 1 || end > lines.size() || start > end) {
+                        yield "Wrong lines range";
+                    }
+
+                    List<String> result = new ArrayList<>();
+                    result.addAll(lines.subList(0, start - 1));
+                    result.addAll(lines.subList(end, lines.size()));
+
+                    writeLines(ok.file(), result);
+                    yield "Linse from %d to %d was removed in file %s".formatted(start, end, path);
+                } catch (IOException ex) {
+                    Exceptions.printStackTrace(ex);
+                    yield "Can't write file %s\n%s".formatted(path, ex.getMessage());
+                }
+            }
+        };
     }
 
     @Tool("Append data to file")
@@ -183,10 +211,10 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                     var lines = ok.file().asLines();
                     try (OutputStream os = ok.file().getOutputStream()) {
                         for (String line : lines) {
-                            os.write(line.getBytes());
-                            os.write("\n".getBytes());
+                            os.write(line.getBytes(StandardCharsets.UTF_8));
+                            os.write("\n".getBytes(StandardCharsets.UTF_8));
                         }
-                        os.write(newStrings.getBytes());
+                        os.write(newStrings.getBytes(StandardCharsets.UTF_8));
                         os.close();
                     }
                     yield "Linse was added to file %s".formatted(path);
