@@ -32,6 +32,13 @@ public abstract class AbstractToolchain {
     protected List<String> fileFilterReadOnly;
 
     public AbstractToolchain() {
+        reloadFileFilters();
+    }
+
+    /**
+     * Повторное чтение настроек fileFilterHide и fileFilterReadOnly из конфига.
+     */
+    public void reloadFileFilters() {
         fileFilterHide = SettingsProvider.getFileFilterHide();
         fileFilterReadOnly = SettingsProvider.getFileFilterReadOnly();
     }
