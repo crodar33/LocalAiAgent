@@ -18,6 +18,7 @@ package com.crodar.localaiagent.provider;
 import com.crodar.localaiagent.service.toolchain.AbstractToolchain;
 import com.crodar.localaiagent.service.toolchain.OperationalToolchain;
 import com.crodar.localaiagent.service.toolchain.ReadToolchain;
+import com.crodar.localaiagent.service.toolchain.IdeToolchain;
 import com.crodar.localaiagent.service.toolchain.WriteUpdateToolchain;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -42,7 +43,7 @@ public class LocalToolProvider implements ToolProvider {
     private final List<AbstractToolchain> toolList;
 
     public LocalToolProvider() {
-        toolList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain());
+        toolList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain(), new IdeToolchain());
     }
 
     public void setActiveProject(Project newProject) {
