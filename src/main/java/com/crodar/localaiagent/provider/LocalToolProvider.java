@@ -52,6 +52,13 @@ public class LocalToolProvider implements ToolProvider {
     }
 
     /**
+     * Повторное чтение фильтров файлов из конфига для всех тулчейнов.
+     */
+    public void reloadFileFilters() {
+        toolList.forEach(AbstractToolchain::reloadFileFilters);
+    }
+
+    /**
      * @return the toolsEnabled
      */
     public boolean isToolsEnabled() {

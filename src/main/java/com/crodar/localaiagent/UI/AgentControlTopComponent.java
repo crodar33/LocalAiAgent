@@ -543,6 +543,7 @@ public class AgentControlTopComponent extends TopComponent {
         prompt += lastUserMessage;
 
         Provider.ThinkLevelDisplay thinkLevel = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
+        aiProvider.getToolProvider().reloadFileFilters();
         aiProvider.setReasoningEffort(thinkLevel.value());
         aiProvider.request(prompt, null, new Provider.UIUpdate() {
             @Override
