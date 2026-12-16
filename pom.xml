@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.crodar</groupId>
     <artifactId>LocalAIAgent</artifactId>
-    <version>1.1-SNAPSHOT</version>
+    <version>1.2-SNAPSHOT</version>
     <packaging>nbm</packaging>
     <build>
         <plugins>
@@ -147,21 +147,22 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>5.9.2</version>
+            <version>${junit.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- Mockito с поддержкой статики -->
+        <!-- Mockito; since 5.x the inline mock maker is the default, so
+             static mocking (mockStatic) works out of the box. -->
         <dependency>
             <groupId>org.mockito</groupId>
-            <artifactId>mockito-inline</artifactId>
-            <version>4.11.0</version>
+            <artifactId>mockito-core</artifactId>
+            <version>${mockito.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- Byte Buddy (должен подтянуться транзитивно, но можно явно) -->
+        <!-- Byte Buddy (comes transitively; pinned explicitly for Java 21) -->
         <dependency>
             <groupId>net.bytebuddy</groupId>
             <artifactId>byte-buddy</artifactId>
-            <version>1.12.18</version>
+            <version>${byte-buddy.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -263,5 +264,11 @@
         <langchain4j.version>1.24.1</langchain4j.version>
         <commonmark.version>0.30.1</commonmark.version>
         <openide.version>RELEASE320</openide.version>
+        <!-- Test scope: JUnit 5, Mockito (inline mock maker: static mocking),
+             Byte Buddy pinned explicitly so that mock generation supports
+             the Java 21 class file version. -->
+        <junit.version>5.10.2</junit.version>
+        <mockito.version>5.14.2</mockito.version>
+        <byte-buddy.version>1.15.10</byte-buddy.version>
     </properties>
 </project>

@@ -5,6 +5,7 @@ import com.crodar.localaiagent.provider.ProviderRegistry;
 import com.crodar.localaiagent.service.ActionBridge;
 import com.crodar.localaiagent.service.EditorTab;
 import com.crodar.localaiagent.service.HtmlRender;
+import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.settings.AIModelLink;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import java.io.IOException;
@@ -25,8 +26,6 @@ import java.awt.dnd.DropTargetDragEvent;
 import java.awt.dnd.DropTargetDropEvent;
 import java.awt.event.ItemEvent;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.List;
 import javafx.application.Platform;
 import javafx.concurrent.Worker;
@@ -67,10 +66,10 @@ public class AgentControlTopComponent extends TopComponent {
     protected final javax.swing.Timer renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
     protected WebView webView;
     protected final HtmlRender htmlRender = new HtmlRender();
-    protected String lastUserMessage = "";
-    protected final List<FileObject> contextFiles = new ArrayList<>();
+    protected final ResourceRegistry resourceRegistry = new ResourceRegistry();
     protected final ActionBridge ideActionBridge = new ActionBridge();
-    protected final DefaultListModel<FileObject> addedFiles = new DefaultListModel<>();
+    protected final DefaultListModel<String> addedFiles = new DefaultListModel<>();
+    protected String lastUserMessage = "";
     protected Project activeProject;
     protected Provider aiProvider;
     protected Provider aiProviderTmp;
@@ -122,7 +121,7 @@ public class AgentControlTopComponent extends TopComponent {
         jFilesPanel = new javax.swing.JPanel();
         label4 = new java.awt.Label();
         jScrollPane1 = new javax.swing.JScrollPane();
-        JAddedFilesList = new javax.swing.JList<>();
+        jAddedFilesList = new javax.swing.JList<>();
         jActionPanel = new javax.swing.JPanel();
         jRunButton = new javax.swing.JButton();
         jButton1 = new javax.swing.JButton();
@@ -185,13 +184,15 @@ public class AgentControlTopComponent extends TopComponent {
         gridBagConstraints.weighty = 1.0;
         JPanelUserUi.add(jPromptPanel, gridBagConstraints);
 
+        jFilesPanel.setMinimumSize(new java.awt.Dimension(200, 37));
+        jFilesPanel.setName(""); // NOI18N
         jFilesPanel.setLayout(new java.awt.BorderLayout());
 
         label4.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label4.text")); // NOI18N
         jFilesPanel.add(label4, java.awt.BorderLayout.PAGE_START);
 
-        JAddedFilesList.setModel(addedFiles);
-        jScrollPane1.setViewportView(JAddedFilesList);
+        jAddedFilesList.setModel(addedFiles);
+        jScrollPane1.setViewportView(jAddedFilesList);
 
         jFilesPanel.add(jScrollPane1, java.awt.BorderLayout.LINE_END);
 
@@ -315,14 +316,14 @@ public class AgentControlTopComponent extends TopComponent {
         gridBagConstraints.insets = new java.awt.Insets(6, 10, 0, 0);
         jSettingsPanel.add(jLinkedProjectTitle, gridBagConstraints);
 
+        jModelStatus.setMaximumSize(new java.awt.Dimension(26, 26));
+        jModelStatus.setMinimumSize(new java.awt.Dimension(26, 26));
         jModelStatus.setPreferredSize(new java.awt.Dimension(26, 26));
-        jModelStatus.setLayout(new java.awt.GridLayout());
+        jModelStatus.setRequestFocusEnabled(false);
+        jModelStatus.setLayout(new java.awt.GridLayout(1, 0));
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 2;
         gridBagConstraints.gridy = 0;
-        gridBagConstraints.gridheight = 4;
-        gridBagConstraints.ipadx = 26;
-        gridBagConstraints.ipady = 25;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
         gridBagConstraints.insets = new java.awt.Insets(0, 6, 0, 0);
         jSettingsPanel.add(jModelStatus, gridBagConstraints);
@@ -500,17 +501,32 @@ public class AgentControlTopComponent extends TopComponent {
         stopRendering();
     }
 
-    private static String fenceFor(String content) {
-        int maxRun = 0, run = 0;
-        for (int i = 0; i < content.length(); i++) {
-            if (content.charAt(i) == '`') {
-                run++;
-                maxRun = Math.max(maxRun, run);
-            } else {
-                run = 0;
-            }
+    /**
+     * Builds a provider for the given model, injects the shared resource
+     * registry (grants survive provider rebuilds), carries over the current
+     * toolchain checkbox state and initializes it.
+     */
+    private Provider buildProvider(AIModelLink modelObj) {
+        Provider provider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
+        provider.setResourceRegistry(resourceRegistry);
+        provider.init(modelObj);
+        // Tools are disabled by default in LocalToolProvider; carry over the
+        // checkbox state so a rebuilt provider does not silently lose the
+        // toolchain (the agent then claims it has no file access at all).
+        provider.getToolProvider().setToolsEnabled(jUseToolchain.isSelected());
+        return provider;
+    }
+
+    /**
+     * Rebuilds the added-files list from the resource registry: the registry
+     * is the single source of truth for granted resources and display paths.
+     */
+    private void refreshGrantedList() {
+        addedFiles.clear();
+        for (String displayPath : resourceRegistry.grantedDisplayPaths()) {
+            addedFiles.addElement(displayPath);
         }
-        return "`".repeat(Math.max(3, maxRun + 1));
+        jFilesPanel.setVisible(!addedFiles.isEmpty());
     }
 
     private void jRunButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRunButtonActionPerformed
@@ -519,39 +535,25 @@ public class AgentControlTopComponent extends TopComponent {
             return;
         }
         if (aiProviderTmp != null) {
-            AIModelLink modelObj = (AIModelLink) jSelectedModel.getSelectedItem();
-            aiProvider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
-            aiProvider.init(modelObj);
+            // aiProviderTmp was built with the shared resource registry,
+            // so grants survive the provider swap.
+            aiProvider = aiProviderTmp;
             aiProviderTmp = null;
         }
         jSelectedModel.setEnabled(false);
         sendUILock();
         this.reserveRow();
         lastUserMessage = jUserRequest.getText();
-        String prompt = "";
         startRendering();
-        Enumeration<FileObject> e = addedFiles.elements();
-        while (e.hasMoreElements()) {
-            try {
-                FileObject file = e.nextElement();
-                String fileText = file.asText();
-                String block = "";
-                block += "### File: %s\n".formatted(file.getPath());
-                block += "Lines: %d\n".formatted(fileText.lines().count());
-                String fence = fenceFor(fileText);
-                block += "%s\n%s\n%s\n".formatted(fence, fileText, fence);
-                prompt += block;
-            } catch (IOException ex) {
-                Exceptions.printStackTrace(ex);
-            }
-        }
-
-        prompt += lastUserMessage;
 
         Provider.ThinkLevelDisplay thinkLevel = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
         aiProvider.getToolProvider().reloadFileFilters();
         aiProvider.setReasoningEffort(thinkLevel.value());
-        aiProvider.request(prompt, null, new Provider.UIUpdate() {
+        // Prompt building (including the granted-resource notice inserted
+        // into chat history) belongs to the provider: this component only
+        // passes the user text and UI callbacks. Grants stay in the registry
+        // for the whole session and are not revoked on send.
+        aiProvider.request(lastUserMessage, new Provider.UIUpdate() {
             @Override
             public void senUIUnLock() {
                 AgentControlTopComponent.this.senUIUnLock();
@@ -564,8 +566,6 @@ public class AgentControlTopComponent extends TopComponent {
         });
 
         updateUiMessage("", "");
-        jFilesPanel.setVisible(false);
-        addedFiles.clear();
     }//GEN-LAST:event_jRunButtonActionPerformed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
@@ -584,8 +584,7 @@ public class AgentControlTopComponent extends TopComponent {
             return;
         }
         AIModelLink modelObj = (AIModelLink) jSelectedModel.getSelectedItem();
-        aiProviderTmp = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
-        aiProviderTmp.init(modelObj);
+        aiProviderTmp = buildProvider(modelObj);
 
         if (aiProviderTmp.getAssistant() == null) {
             jRunButton.setEnabled(false);
@@ -596,13 +595,20 @@ public class AgentControlTopComponent extends TopComponent {
     }//GEN-LAST:event_jSelectedModelItemStateChanged
 
     private void jUseToolchainActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jUseToolchainActionPerformed
-        aiProvider.getToolProvider().setToolsEnabled(jUseToolchain.isSelected());
+        boolean enabled = jUseToolchain.isSelected();
+        if (aiProvider != null) {
+            aiProvider.getToolProvider().setToolsEnabled(enabled);
+        }
+        // A pending provider swap (model change) must not lose the state.
+        if (aiProviderTmp != null) {
+            aiProviderTmp.getToolProvider().setToolsEnabled(enabled);
+        }
     }//GEN-LAST:event_jUseToolchainActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
-    private javax.swing.JList<FileObject> JAddedFilesList;
     private javax.swing.JPanel JPanelUserUi;
     private javax.swing.JPanel jActionPanel;
+    private javax.swing.JList<String> jAddedFilesList;
     private javax.swing.JCheckBox jAutoScroll;
     private javax.swing.JButton jButton1;
     private javax.swing.JPanel jFilesPanel;
@@ -655,8 +661,7 @@ public class AgentControlTopComponent extends TopComponent {
             jRunButton.setEnabled(false);
             return;
         }
-        aiProvider = ProviderRegistry.build((String) modelObj.getProvider().get("type"));
-        aiProvider.init(modelObj);
+        aiProvider = buildProvider(modelObj);
 
         if (aiProvider == null || aiProvider.getAssistant() == null) {
             jRunButton.setEnabled(false);
@@ -733,13 +738,13 @@ public class AgentControlTopComponent extends TopComponent {
     }
 
     private void addContextFile(FileObject fo) {
-        if (contextFiles.stream().anyMatch(f -> f.equals(fo))) {
+        // The registry is the single source of truth: it stores the granted
+        // resource (file, display path and virtual root) and deduplicates
+        // grants by path, so the UI list never diverges from the registry.
+        if (resourceRegistry.grant(fo) == null) {
             return;
         }
-        contextFiles.add(fo);
-
-        jFilesPanel.setVisible(true);
-        addedFiles.addElement(fo);
+        refreshGrantedList();
     }
 
     private void initDAD() {
@@ -832,10 +837,20 @@ public class AgentControlTopComponent extends TopComponent {
 
     }
 
+    /**
+     * Links a project as the active one for the toolchain. Changing the
+     * active project revokes all resource grants: virtual paths of the
+     * previous project no longer apply.
+     *
+     * @param newProject project to link
+     */
     public void setActiveProject(Project newProject) {
         activeProject = newProject;
         jLinkedProjectTitle.setText(ProjectUtils.getInformation(activeProject).getDisplayName());
         jLinkedProjectTitle.setVisible(true);
+        // LocalToolProvider.setActiveProject updates the registry project
+        // context and revokes all resource grants.
         aiProvider.getToolProvider().setActiveProject(activeProject);
+        refreshGrantedList();
     }
 }

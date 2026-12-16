@@ -23,16 +23,20 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.openide.filesystems.FileObject;
-import org.openide.filesystems.FileUtil;
 import org.openide.util.Exceptions;
 
 /**
+ * Write/update tools. Paths are either project-relative or granted virtual
+ * paths ({@code /tmp...}) announced in the system message.
  *
  * @author Danil
  */
 public class WriteUpdateToolchain extends AbstractToolchain {
 
-    @Tool("Create folder")
+    private static final String PATH_HINT =
+            "path may be project-relative or a granted virtual path (/tmp...)";
+
+    @Tool("Create folder. " + PATH_HINT)
     public String createFolder(@P("path to folder") String path) {
         return switch (resolveForCreate(path)) {
             case NewPathResult.Err err ->
@@ -41,20 +45,19 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                 try {
                     var folder = ok.parent().getFileObject(ok.name());
                     if (folder != null && folder.isValid()) {
-                        yield "File %s already exist".formatted(path);
+                        yield "Folder %s already exist".formatted(path);
                     }
                     ok.parent().createFolder(ok.name());
-                    FileUtil.createFolder(activeProject.getProjectDirectory(), path);
                     yield "Folder was created %s".formatted(path);
                 } catch (IOException ex) {
                     Exceptions.printStackTrace(ex);
-                    yield "Can't create foldeer %s\n%s".formatted(path, ex.getMessage());
+                    yield "Can't create folder %s\n%s".formatted(path, ex.getMessage());
                 }
             }
         };
     }
 
-    @Tool("Create new epty file")
+    @Tool("Create new empty file. " + PATH_HINT)
     public String createFile(@P("path to file") String path) {
         return switch (resolveForCreate(path)) {
             case NewPathResult.Err err ->
@@ -75,7 +78,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
         };
     }
 
-    @Tool("Create new file and write data")
+    @Tool("Create new file and write data. " + PATH_HINT)
     public String writeFile(
             @P("path to file") String path,
             @P("file content") String data,
@@ -89,7 +92,9 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                 try {
                     var file = ok.parent().getFileObject(ok.name());
                     if (file != null && file.isValid()) {
-                        yield "File %s already exist. Use `replaceInFile`, `insertAtLine`, `appendToFile` etc".formatted(path);
+                        if (!forceReplace) {
+                            yield "File %s already exist. Use `replaceInFile`, `insertAtLine`, `appendToFile` etc".formatted(path);
+                        }
                     }
                     file = ok.parent().createData(ok.name());
                     try (OutputStream os = file.getOutputStream()) {
@@ -105,10 +110,6 @@ public class WriteUpdateToolchain extends AbstractToolchain {
         };
     }
 
-//    @Tool("Read file in project")
-//    public String applyPatch(@P("path to requestd file") String path) {
-//        throw new NotImplementedException();
-//    }
     private static void writeLines(FileObject file, List<String> lines) throws IOException {
         try (OutputStream os = file.getOutputStream()) {
             for (String line : lines) {
@@ -118,7 +119,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
         }
     }
 
-    @Tool("Replace lines in the file")
+    @Tool("Replace lines in the file. " + PATH_HINT)
     public String replaceInFile(
             @P("path to file") String path,
             @P("start line") int start,
@@ -144,7 +145,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                     result.addAll(lines.subList(end, lines.size()));
 
                     writeLines(ok.file(), result);
-                    yield "Linse from %d to %d was replaced in file %s".formatted(start, end, path);
+                    yield "Lines from %d to %d was replaced in file %s".formatted(start, end, path);
                 } catch (IOException ex) {
                     Exceptions.printStackTrace(ex);
                     yield "Can't write file %s\n%s".formatted(path, ex.getMessage());
@@ -153,7 +154,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
         };
     }
 
-    @Tool("Insert text after line")
+    @Tool("Insert text after line. " + PATH_HINT)
     public String insertAtLine(
             @P("path to file") String path,
             @P("line") int line,
@@ -162,7 +163,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
         return replaceInFile(path, line + 1, line, newStrings);
     }
 
-    @Tool("Remove lines from file")
+    @Tool("Remove lines from file. " + PATH_HINT)
     public String deleteLines(
             @P("path to file") String path,
             @P("start line") int start,
@@ -186,7 +187,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                     result.addAll(lines.subList(end, lines.size()));
 
                     writeLines(ok.file(), result);
-                    yield "Linse from %d to %d was removed in file %s".formatted(start, end, path);
+                    yield "Lines from %d to %d was removed in file %s".formatted(start, end, path);
                 } catch (IOException ex) {
                     Exceptions.printStackTrace(ex);
                     yield "Can't write file %s\n%s".formatted(path, ex.getMessage());
@@ -195,7 +196,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
         };
     }
 
-    @Tool("Append data to file")
+    @Tool("Append data to file. " + PATH_HINT)
     public String appendToFile(
             @P("path to file") String path,
             @P("data that will be added to file") String newStrings
@@ -217,7 +218,7 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                         os.write(newStrings.getBytes(StandardCharsets.UTF_8));
                         os.close();
                     }
-                    yield "Linse was added to file %s".formatted(path);
+                    yield "Data was added to file %s".formatted(path);
                 } catch (IOException ex) {
                     Exceptions.printStackTrace(ex);
                     yield "Can't write file %s\n%s".formatted(path, ex.getMessage());

@@ -10,7 +10,7 @@
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
+package com.crodar.localaiagent.service;
  * limitations under the License.
  */
 package com.crodar.localaiagent.service;
@@ -22,12 +22,21 @@ import dev.langchain4j.service.UserMessage;
 import java.util.concurrent.Flow;
 
 /**
+ * langchain4j AI service definition.
+ *
+ * <p>Granted resources are announced to the model through a chat-history message
+ * inserted by the provider (see
+ * {@code com.crodar.localaiagent.provider.Provider#insertResourceNotice()}),
+ * not through a dynamic system message template.</p>
  *
  * @author Danil
  */
 public interface Assistant {
 
     TokenStream chat(String userMessage);
-    Flow.Publisher<AiServiceStreamingEvent> chatFlow(String userMessage);
-    Flow.Publisher<AiServiceStreamingEvent> chatFlow(@UserMessage String userMessage, ChatRequestParameters params);
+
+    Flow.Publisher<AiServiceStreamingEvent> chatFlow(
+            @UserMessage String userMessage,
+            ChatRequestParameters params
+    );
 }

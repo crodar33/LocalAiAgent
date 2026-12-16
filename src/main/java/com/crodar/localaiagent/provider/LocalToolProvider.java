@@ -15,6 +15,7 @@
  */
 package com.crodar.localaiagent.provider;
 
+import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.service.toolchain.AbstractToolchain;
 import com.crodar.localaiagent.service.toolchain.OperationalToolchain;
 import com.crodar.localaiagent.service.toolchain.ReadToolchain;
@@ -34,6 +35,11 @@ import java.util.List;
 import org.netbeans.api.project.Project;
 
 /**
+ * Provides the agent toolchain tools (read/write/operate/validate) to
+ * langchain4j. The {@link ResourceRegistry} of user-granted virtual resources
+ * shared by all toolchains is injected from outside (owned by the UI top
+ * component): grants survive provider rebuilds. When no registry is injected,
+ * a private fallback registry is created.
  *
  * @author Danil
  */
@@ -41,19 +47,58 @@ public class LocalToolProvider implements ToolProvider {
 
     protected boolean toolsEnabled = false;
     private final List<AbstractToolchain> toolList;
+    private ResourceRegistry resourceRegistry;
 
     public LocalToolProvider() {
-        toolList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain(), new IdeToolchain());
+        this(null);
     }
 
+    /**
+     * @param resourceRegistry shared registry of user-granted resources;
+     *                         a private registry is created when null
+     */
+    public LocalToolProvider(ResourceRegistry resourceRegistry) {
+        this.resourceRegistry = resourceRegistry != null ? resourceRegistry : new ResourceRegistry();
+        toolList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain(), new IdeToolchain());
+        toolList.forEach(toolchain -> toolchain.setResourceRegistry(this.resourceRegistry));
+    }
+
+    /**
+     * @return the registry of user-granted virtual resources
+     */
+    public ResourceRegistry getResourceRegistry() {
+        return resourceRegistry;
+    }
+
+    /**
+     * Replaces the registry and propagates it to all toolchains, so grants
+     * stay consistent with path resolution.
+     *
+     * @param resourceRegistry registry to use; null is ignored
+     */
+    public void setResourceRegistry(ResourceRegistry resourceRegistry) {
+        if (resourceRegistry == null) {
+            return;
+        }
+        this.resourceRegistry = resourceRegistry;
+        toolList.forEach(toolchain -> toolchain.setResourceRegistry(resourceRegistry));
+    }
+
+    /**
+     * Sets the active project for all toolchains, updates the registry
+     * display context and revokes all resource grants: virtual paths of the
+     * previous project no longer apply.
+     */
     public void setActiveProject(Project newProject) {
+        resourceRegistry.setActiveProject(newProject);
+        resourceRegistry.revokeAll();
         toolList.forEach((itm) -> {
             itm.setProject(newProject);
         });
     }
 
     /**
-     * Повторное чтение фильтров файлов из конфига для всех тулчейнов.
+     * Re-reads file filters from settings for all toolchains.
      */
     public void reloadFileFilters() {
         toolList.forEach(AbstractToolchain::reloadFileFilters);
