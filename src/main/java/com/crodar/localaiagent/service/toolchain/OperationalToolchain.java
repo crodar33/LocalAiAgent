@@ -23,6 +23,8 @@ import org.openide.filesystems.FileUtil;
 import org.openide.util.Exceptions;
 
 /**
+ * Operational tools (delete/move/copy). Paths are either project-relative
+ * or granted virtual paths ({@code /tmp...}) announced in the system message.
  *
  * @author Danil
  */
@@ -38,7 +40,7 @@ public class OperationalToolchain extends AbstractToolchain {
         fo.delete();
     }
 
-    @Tool("Delete file or directory")
+    @Tool("Delete file or directory. path may be project-relative or a granted virtual path (/tmp...)")
     public String deleteFile(
             @P("path to file directory") String path,
             @P(value = "flag for remove directory", defaultValue = "false") Boolean recursive
@@ -69,7 +71,7 @@ public class OperationalToolchain extends AbstractToolchain {
         };
     }
 
-    @Tool("Move|rename file")
+    @Tool("Move|rename file. paths may be project-relative or granted virtual paths (/tmp...)")
     public String moveFile(@P("path to file that need to be renamed") String oldPath, @P("New file path") String newPath) {
         return switch (resolveForOperations(oldPath)) {
             case AbstractToolchain.PathResult.Err errOld ->
@@ -96,7 +98,7 @@ public class OperationalToolchain extends AbstractToolchain {
         };
     }
 
-    @Tool("Copy file|derictory")
+    @Tool("Copy file|directory. paths may be project-relative or granted virtual paths (/tmp...)")
     public String copyFile(@P("path to source file") String srcPath, @P("path to destination file") String destPath) {
         return switch (resolveForOperations(srcPath)) {
             case AbstractToolchain.PathResult.Err errOld ->

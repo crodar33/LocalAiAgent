@@ -58,7 +58,10 @@ public class LlamaCpp extends Provider {
 
     @Override
     public void init(AIModelLink modelObj) {
-
+        this.modelObj = modelObj;
+        // Fresh chat memory: the granted-resource notice must be re-inserted
+        // for this provider even if another provider already announced it.
+        resetResourceNoticeState();
         this.modelObj = modelObj;
         JSONParser parser = new JSONParser();
         HttpBuilder middleHttpClientBuilder = new HttpBuilder(json -> {
@@ -88,7 +91,6 @@ public class LlamaCpp extends Provider {
                 .httpClientBuilder(middleHttpClientBuilder)
                 .build();
         chatMemory = MessageWindowChatMemory.withMaxMessages(MAX_CHAT_MESSAGE_MEMORY);
-        LocalToolProvider tt = new LocalToolProvider();
         assistant = AiServices.builder(Assistant.class)
                 .streamingChatModel(chatObject)
                 .chatMemory(chatMemory)
@@ -100,11 +102,11 @@ public class LlamaCpp extends Provider {
     }
 
     @Override
-    public void request(String prompt, String reasoning, UIUpdate callback) {
+    public void request(String prompt, UIUpdate callback) {
         startTimer();
         OpenAiChatRequestParameters.Builder params = OpenAiChatRequestParameters.builder();
         if (reasoningEffort != null) {
-            params.reasoningEffort(reasoning);
+            params.reasoningEffort(reasoningEffort);
         }
 
         if (reasoningBudgetTokens == null) {
@@ -128,6 +130,7 @@ public class LlamaCpp extends Provider {
         } else {
             params.customParameters(Map.of("timings_per_token", true));
         }
+        insertResourceNotice();
         assistant.chatFlow(prompt, params.build()).subscribe(new Flow.Subscriber<>() {
             @Override
             public void onSubscribe(Flow.Subscription subscription) {

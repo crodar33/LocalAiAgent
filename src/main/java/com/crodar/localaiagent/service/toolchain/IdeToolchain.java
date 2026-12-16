@@ -128,7 +128,7 @@ public class IdeToolchain extends AbstractToolchain {
         return problems;
     }
 
-    @Tool("Validate file: check with IDE parser that file contains no code errors. Use it after creating or changing a file to make sure it is valid. Each reported problem contains a character offset range in the file (start-end), not a line number")
+    @Tool("Validate file: check with IDE parser that file contains no code errors. Use it after creating or changing a file to make sure it is valid. Path may be project-relative or a granted virtual path (/tmp...). Each reported problem contains a character offset range in the file (start-end), not a line number")
     public String validateFile(@P("path to file to validate") String path) {
         return switch (resolveForOperations(path)) {
             case AbstractToolchain.PathResult.Err err ->
@@ -153,16 +153,37 @@ public class IdeToolchain extends AbstractToolchain {
         };
     }
 
-    @Tool("Get list of invalid files in project: walks the project tree and validates every source file with the IDE parser. Each reported problem contains a character offset range in the file (start-end), not a line number")
+    @Tool("Get list of invalid files: walks the tree from the project root (or from an optional folder path) and validates every source file with the IDE parser. Each reported problem contains a character offset range in the file (start-end), not a line number")
     public String listInvalidFiles(
+            @P(value = "optional path: project-relative folder or granted /tmp... path; empty means the whole project", defaultValue = "") String path,
             @P(value = "max amount of files to check", defaultValue = "500") Integer maxFiles
     ) {
-        if (activeProject == null) {
-            return "No open project";
-        }
         int limit = (maxFiles != null && maxFiles > 0) ? maxFiles : 500;
 
-        FileObject root = activeProject.getProjectDirectory();
+        FileObject root;
+        if (path == null || path.isBlank()) {
+            if (activeProject == null) {
+                return "No open project";
+            }
+            root = activeProject.getProjectDirectory();
+        } else if (resourceRegistry != null && resourceRegistry.isVirtualPath(path)) {
+            var granted = resourceRegistry.resolve(path);
+            if (granted.isPresent() && granted.get().isFolder()) {
+                root = granted.get();
+            } else {
+                return "Path does not resolve to a granted folder: " + path
+                        + ". Accepted paths are project-relative or granted virtual paths (/tmp...).";
+            }
+        } else {
+            var result = resolveForOperations(path);
+            if (result instanceof AbstractToolchain.PathResult.Err err) {
+                return err.message();
+            }
+            root = ((AbstractToolchain.PathResult.Ok) result).file();
+            if (!root.isFolder()) {
+                return "Path is not a folder: " + path;
+            }
+        }
         List<String> invalid = new ArrayList<>();
         int checked = 0;
 
