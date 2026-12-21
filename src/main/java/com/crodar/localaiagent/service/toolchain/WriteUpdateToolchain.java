@@ -95,6 +95,9 @@ public class WriteUpdateToolchain extends AbstractToolchain {
                         if (!forceReplace) {
                             yield "File %s already exist. Use `replaceInFile`, `insertAtLine`, `appendToFile` etc".formatted(path);
                         }
+                        // Explicitly remove the old file so the rewrite does
+                        // not depend on createData replace semantics.
+                        file.delete();
                     }
                     file = ok.parent().createData(ok.name());
                     try (OutputStream os = file.getOutputStream()) {
@@ -111,6 +114,16 @@ public class WriteUpdateToolchain extends AbstractToolchain {
     }
 
     private static void writeLines(FileObject file, List<String> lines) throws IOException {
+        if (lines.isEmpty()) {
+            // NetBeans does not modify a file when its output stream writes
+            // nothing, so an empty result must explicitly replace the file
+            // with an empty one.
+            FileObject parent = file.getParent();
+            String name = file.getName();
+            file.delete();
+            parent.createData(name);
+            return;
+        }
         try (OutputStream os = file.getOutputStream()) {
             for (String line : lines) {
                 os.write(line.getBytes(StandardCharsets.UTF_8));
@@ -130,6 +143,9 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             case PathResult.Err err ->
                 err.message();
             case PathResult.Ok ok -> {
+                if (ok.readOnly()) {
+                    yield "Path is read-only, modification denied: " + path;
+                }
                 try {
                     if (!ok.file().isValid()) {
                         yield "File %s isn't exist".formatted(path);
@@ -173,6 +189,9 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             case PathResult.Err err ->
                 err.message();
             case PathResult.Ok ok -> {
+                if (ok.readOnly()) {
+                    yield "Path is read-only, modification denied: " + path;
+                }
                 try {
                     if (!ok.file().isValid()) {
                         yield "File %s isn't exist".formatted(path);
@@ -205,6 +224,9 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             case PathResult.Err err ->
                 err.message();
             case PathResult.Ok ok -> {
+                if (ok.readOnly()) {
+                    yield "Path is read-only, modification denied: " + path;
+                }
                 try {
                     if (!ok.file().isValid()) {
                         yield "File %s isn't exist".formatted(path);
