@@ -251,9 +251,8 @@
         </dependency>
         <dependency>
             <groupId>org.netbeans.api</groupId>
-            <artifactId>org-netbeans-modules-csl-api</artifactId>
+            <artifactId>org-netbeans-modules-java-source-base</artifactId>
             <version>${openide.version}</version>
-            <scope>provided</scope>
         </dependency>
     </dependencies>
     <properties>
