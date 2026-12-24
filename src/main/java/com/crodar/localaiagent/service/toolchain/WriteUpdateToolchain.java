@@ -27,8 +27,9 @@ import org.openide.filesystems.FileObject;
 import org.openide.util.Exceptions;
 
 /**
- * Write/update tools. Paths are either project-relative or granted virtual
- * paths ({@code /tmp...}) announced in the system message.
+ * Write/update tools. Paths are project-prefixed ({@code {projectName}/...}),
+ * main-project-relative, or granted virtual paths ({@code /tmp...}) announced
+ * in the state notice.
  *
  * @author Danil
  */
@@ -40,7 +41,8 @@ public class WriteUpdateToolchain extends AbstractToolchain {
             + "numbers first) or batch them in a single applyEdits call.";
 
     private static final String PATH_HINT =
-            "path may be project-relative or a granted virtual path (/tmp...)";
+            "path may be {projectName}/relative/path of an available project, "
+            + "relative to the main project, or a granted virtual path (/tmp...)";
 
     @Tool("Create folder. " + PATH_HINT)
     public String createFolder(@P("path to folder") String path) {

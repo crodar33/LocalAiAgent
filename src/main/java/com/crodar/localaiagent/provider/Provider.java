@@ -20,9 +20,12 @@ import com.crodar.localaiagent.service.Assistant;
 import dev.langchain4j.data.message.UserMessage;
 import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.service.resources.GrantedResource;
+import com.crodar.localaiagent.service.projects.ProjectRegistry;
+import com.crodar.localaiagent.service.projects.RegisteredProject;
 import com.crodar.localaiagent.settings.AIModelLink;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Flow;
 
@@ -72,6 +75,7 @@ public abstract class Provider {
     protected MessageWindowChatMemory chatMemory;
     protected LocalToolProvider toolProvider;
     protected ResourceRegistry resourceRegistry;
+    protected ProjectRegistry projectRegistry;
     protected Assistant assistant;
     protected final StringBuilder thoughtBuffer = new StringBuilder();
     protected final StringBuilder responseBuffer = new StringBuilder();
@@ -102,36 +106,82 @@ public abstract class Provider {
     abstract public void request(String prompt, UIUpdate callback);
 
     /**
-     * Inserts the granted-resource notice into the chat history right before
-     * the user message, but only once per registry state: the registry version
-     * counter decides whether the notice is pending. The notice survives in
-     * chat memory for the whole session (grants are not revoked on send), so
-     * the model keeps knowing the granted resources in later turns. The model
-     * is told not to respond to the notice itself.
+     * Inserts the state-change notice into the chat history right before the
+     * user message, but only once per registry state: the version counters of
+     * both registries decide whether the notice is pending. The notice states
+     * the revoked access (revoked/removed logs) and the new available state
+     * (projects list + granted resources). It survives in chat memory for the
+     * whole session; old messages are never removed. The model is told not to
+     * respond to the notice itself.
      */
     protected void insertResourceNotice() {
-        if (resourceRegistry == null || !resourceRegistry.isNoticePending()) {
+        boolean projectsPending = projectRegistry != null && projectRegistry.isNoticePending();
+        boolean resourcesPending = resourceRegistry != null && resourceRegistry.isNoticePending();
+        if (!projectsPending && !resourcesPending) {
             return;
         }
-        String notice = composeResourceNotice(resourceRegistry.grantedResources());
+        String notice = composeStateNotice();
         chatMemory.add(UserMessage.from(notice));
-        resourceRegistry.markNoticeDelivered();
+        if (resourceRegistry != null) {
+            resourceRegistry.markNoticeDelivered();
+        }
+        if (projectRegistry != null) {
+            projectRegistry.markNoticeDelivered();
+        }
     }
 
     /**
      * Builds the notice text: a header telling the model not to respond to
-     * the message, then one line per granted resource in the
-     * {@code kind path} form, where kind is {@code file} or {@code dir} and
-     * path is the granted virtual path.
+     * the message, then the revoked access lines, the available projects
+     * (safe names and the main flag) and the granted resources.
      */
-    protected static String composeResourceNotice(List<GrantedResource> grantedResources) {
+    protected String composeStateNotice() {
         StringBuilder notice = new StringBuilder();
         notice.append("Notice: you do not need to respond to this message. ")
-                .append("The user has granted you access to the following file resources:");
-        for (GrantedResource resource : grantedResources) {
-            notice.append('\n')
-                    .append(resource.file().isFolder() ? "dir " : "file ")
-                    .append(ResourceRegistry.virtualPathOf(resource));
+                .append("The available access state has changed. Revoked access:");
+        List<String> revoked = new ArrayList<>();
+        if (resourceRegistry != null) {
+            revoked.addAll(resourceRegistry.revokedLog());
+        }
+        if (projectRegistry != null) {
+            revoked.addAll(projectRegistry.removedLog());
+        }
+        if (revoked.isEmpty()) {
+            notice.append(" none");
+        } else {
+            for (String item : revoked) {
+                notice.append('\n').append("- ").append(item);
+            }
+        }
+        notice.append('\n').append("Available projects:");
+        List<RegisteredProject> projects = projectRegistry == null
+                ? List.of()
+                : projectRegistry.projects();
+        if (projects.isEmpty()) {
+            notice.append(" none");
+        } else {
+            for (int i = 0; i < projects.size(); i++) {
+                RegisteredProject project = projects.get(i);
+                notice.append('\n')
+                        .append("- project: ").append(project.displayName())
+                        .append(" (path prefix: ").append(project.safeName()).append(')');
+                if (i == 0) {
+                    notice.append(" [main: unprefixed paths resolve here]");
+                }
+            }
+        }
+        notice.append('\n').append("Granted resources:");
+        List<GrantedResource> granted = resourceRegistry == null
+                ? List.of()
+                : resourceRegistry.grantedResources();
+        if (granted.isEmpty()) {
+            notice.append(" none");
+        } else {
+            for (GrantedResource resource : granted) {
+                notice.append('\n')
+                        .append("- ").append(resource.file().isFolder() ? "dir: " : "file: ")
+                        .append(ResourceRegistry.virtualPathOf(resource));
+            }
         }
         return notice.toString();
     }
@@ -144,6 +194,9 @@ public abstract class Provider {
     protected void resetResourceNoticeState() {
         if (resourceRegistry != null) {
             resourceRegistry.resetNoticeState();
+        }
+        if (projectRegistry != null) {
+            projectRegistry.resetNoticeState();
         }
     }
 
@@ -166,7 +219,7 @@ public abstract class Provider {
      */
     public LocalToolProvider getToolProvider() {
         if (toolProvider == null) {
-            toolProvider = new LocalToolProvider(resourceRegistry);
+            toolProvider = new LocalToolProvider(resourceRegistry, projectRegistry);
         }
         return toolProvider;
     }
@@ -180,6 +233,19 @@ public abstract class Provider {
         this.resourceRegistry = resourceRegistry;
         if (toolProvider != null) {
             toolProvider.setResourceRegistry(resourceRegistry);
+        }
+    }
+
+    /**
+     * Injects the shared registry of available projects: the registry is
+     * owned by the UI top component and outlives providers, so the project
+     * list survives provider rebuilds. Propagates to an already created tool
+     * provider.
+     */
+    public void setProjectRegistry(ProjectRegistry projectRegistry) {
+        this.projectRegistry = projectRegistry;
+        if (toolProvider != null) {
+            toolProvider.setProjectRegistry(projectRegistry);
         }
     }
 

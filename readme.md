@@ -11,6 +11,7 @@ Module for use AI agent in NetBeans
 - [~] Different AI provider
 - [x] Pretty result output
 - [~] Netbeans toolchain
+- [x] Multi-project agent (project list, per-project paths, revocation)
 - [ ] Voice input
 - [ ] Preconfigured profiles for develop
 - [ ] Sub agents run

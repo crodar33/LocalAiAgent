@@ -15,6 +15,7 @@
  */
 package com.crodar.localaiagent.service.toolchain;
 
+import com.crodar.localaiagent.service.projects.RegisteredProject;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import java.io.BufferedReader;
@@ -24,25 +25,27 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Optional;
-import org.netbeans.api.project.Project;
 import org.openide.filesystems.FileObject;
 import org.openide.util.Exceptions;
 
 /**
- * Read tools. Paths are either project-relative or granted virtual paths
- * ({@code /tmp...}) announced in the system message.
+ * Read tools. Paths are project-prefixed ({@code {projectName}/...}),
+ * main-project-relative, or granted virtual paths ({@code /tmp...}) announced
+ * in the state notice.
  *
  * @author Danil
  */
 public class ReadToolchain extends AbstractToolchain {
 
     private static final String PATH_HINT =
-            "path may be project-relative or a granted virtual path (/tmp...)";
+            "path may be {projectName}/relative/path of an available project, "
+            + "relative to the main project, or a granted virtual path (/tmp...)";
 
     private FileObject resolveForRead(String path) {
-        // Security invariant: paths resolve only inside the active project or
-        // through explicitly granted virtual paths; arbitrary absolute paths
-        // outside the project are never allowed.
+        // Security invariant: paths resolve only inside a registered project
+        // (prefixed or the main-project fallback) or through explicitly
+        // granted virtual paths; arbitrary absolute paths outside projects
+        // are never allowed. Filters apply in every branch.
         var result = resolveForOperations(path);
         if (result instanceof AbstractToolchain.PathResult.Err err) {
             throw new IllegalArgumentException(err.message());
@@ -50,32 +53,20 @@ public class ReadToolchain extends AbstractToolchain {
         return ((AbstractToolchain.PathResult.Ok) result).file();
     }
 
-    @Tool("Return file structure of all project. Optional path parameter limits the tree to a subfolder or a granted virtual resource")
+    @Tool("Return file structure of a project. Optional path parameter limits the tree to a subfolder ({projectName}/..., main-project-relative, or a granted virtual resource /tmp...). Empty means the whole main project")
     public String projectTree(
-            @P(value = "optional path: project-relative folder or granted /tmp... path; empty means the whole project", defaultValue = "") String path
+            @P(value = "optional path: {projectName}/relative folder, main-project-relative folder or granted /tmp... path; empty means the whole main project", defaultValue = "") String path
     ) {
         if (path == null || path.isBlank()) {
-            if (activeProject == null) {
-                return "No open project";
+            Optional<RegisteredProject> main = mainProject();
+            if (main.isEmpty()) {
+                return "No project is available. Add a project to the agent";
             }
-            return buildTree(activeProject);
+            return buildTreeFor(main.get().projectRoot());
         }
 
-        // Granted virtual paths first: the granted folder becomes the tree root.
-        if (resourceRegistry != null) {
-            Optional<FileObject> granted = resourceRegistry.resolve(path);
-            if (granted.isPresent()) {
-                if (!granted.get().isFolder()) {
-                    return "Path is not a folder: " + path;
-                }
-                return buildTreeFor(granted.get());
-            }
-            if (resourceRegistry.isVirtualPath(path)) {
-                return "Granted virtual path does not resolve to a folder: " + path
-                        + ". Accepted paths are project-relative or granted virtual paths (/tmp...).";
-            }
-        }
-
+        // resolveForOperations handles granted virtual paths, project-prefixed
+        // paths and the main-project fallback in one place.
         var result = resolveForOperations(path);
         if (result instanceof AbstractToolchain.PathResult.Err err) {
             return err.message();
@@ -85,10 +76,6 @@ public class ReadToolchain extends AbstractToolchain {
             return "Path is not a folder: " + path;
         }
         return buildTreeFor(target);
-    }
-
-    public String buildTree(Project project) {
-        return buildTreeFor(project.getProjectDirectory());
     }
 
     private String buildTreeFor(FileObject root) {

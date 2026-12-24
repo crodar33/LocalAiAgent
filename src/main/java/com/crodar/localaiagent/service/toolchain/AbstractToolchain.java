@@ -15,25 +15,37 @@
  */
 package com.crodar.localaiagent.service.toolchain;
 
+import com.crodar.localaiagent.service.projects.ProjectRegistry;
+import com.crodar.localaiagent.service.projects.RegisteredProject;
 import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.settings.SettingsProvider;
 import java.util.List;
 import java.util.Optional;
-import org.netbeans.api.project.Project;
 import org.openide.filesystems.FileObject;
 
 /**
- * Base class for agent toolchains. Resolves paths used by tools:
- * granted virtual paths ({@code /tmp{hash}/...}) are resolved through the
- * {@link ResourceRegistry} and bypass the project-root restriction and the
- * hidden/read-only filters (explicit user grant); all other paths are
- * resolved inside the active project root only.
+ * Base class for agent toolchains. Resolves paths used by tools in this
+ * order:
+ *
+ * <ol>
+ * <li>granted virtual paths ({@code /tmp{hash}/...}) are resolved through the
+ * {@link ResourceRegistry};</li>
+ * <li>project-prefixed paths ({@code {safeProjectName}/...}) are resolved
+ * inside the matching registered project root;</li>
+ * <li>any other path is resolved inside the MAIN (first added) project.</li>
+ * </ol>
+ *
+ * <p>Security invariant: the hidden/read-only filters apply ALWAYS and to
+ * EVERY path, including granted virtual paths (the old "grants bypass
+ * filters" behavior is removed): hidden segments are unreachable and
+ * read-only segments deny writes/creates everywhere. Paths escaping a root
+ * via {@code ..} are rejected in every branch.</p>
  *
  * @author Danil
  */
 public abstract class AbstractToolchain {
 
-    protected Project activeProject = null;
+    protected ProjectRegistry projectRegistry = null;
     protected ResourceRegistry resourceRegistry = null;
     protected List<String> fileFilterHide;
     protected List<String> fileFilterReadOnly;
@@ -50,13 +62,18 @@ public abstract class AbstractToolchain {
         fileFilterReadOnly = SettingsProvider.getFileFilterReadOnly();
     }
 
-    public void setProject(Project project) {
-        activeProject = project;
+    /**
+     * Sets the registry of projects available to the agent, used for
+     * {@code {safeProjectName}/...} path resolution and for the main-project
+     * fallback of unprefixed paths.
+     */
+    public void setProjectRegistry(ProjectRegistry projectRegistry) {
+        this.projectRegistry = projectRegistry;
     }
 
     /**
      * Sets the registry of user-granted virtual resources used for path
-     * resolution before project-root resolution.
+     * resolution before project resolution.
      */
     public void setResourceRegistry(ResourceRegistry resourceRegistry) {
         this.resourceRegistry = resourceRegistry;
@@ -98,8 +115,49 @@ public abstract class AbstractToolchain {
         return matchesFilter(normalizedPath, fileFilterReadOnly);
     }
 
+    /**
+     * Selects the target project for a normalized path: the project whose
+     * safe name is the first path segment, or the main project for unprefixed
+     * paths.
+     *
+     * @param normalized normalized path (no leading slash)
+     * @return the target project and the path relative to its root
+     */
+    private Target resolveTarget(String normalized) {
+        int slash = normalized.indexOf('/');
+        String firstSegment = slash < 0 ? normalized : normalized.substring(0, slash);
+        if (projectRegistry != null) {
+            Optional<RegisteredProject> prefixed = projectRegistry.findBySafeName(firstSegment);
+            if (prefixed.isPresent()) {
+                String relative = slash < 0 ? "" : normalized.substring(slash + 1);
+                return new Target(prefixed.get(), relative);
+            }
+        }
+        Optional<RegisteredProject> main = mainProject();
+        if (main.isPresent()) {
+            return new Target(main.get(), normalized);
+        }
+        return null;
+    }
+
+    protected Optional<RegisteredProject> mainProject() {
+        return projectRegistry == null ? Optional.empty() : projectRegistry.mainProject();
+    }
+
+    /**
+     * A resolved (project, path-relative-to-project-root) pair.
+     */
+    private record Target(RegisteredProject project, String relativePath) {
+
+    }
+
     protected sealed interface PathResult {
 
+        /**
+         * @param file     resolved file object
+         * @param readOnly true when the path passes through a read-only
+         *                 filtered segment (writes/creates must be denied)
+         */
         record Ok(FileObject file, boolean readOnly) implements PathResult {
 
         }
@@ -116,30 +174,34 @@ public abstract class AbstractToolchain {
 
         String normalized = normalizePath(path);
 
-        // Explicitly granted virtual paths bypass project-root and filter
-        // restrictions (intentional user grant).
-        if (resourceRegistry != null) {
+        // 1. Granted virtual paths resolve through the resource registry.
+        //    Filters must be applied to the real file path: the virtual root
+        //    contains a hash and cannot reveal hidden or read-only ancestors.
+        if (resourceRegistry != null && resourceRegistry.isVirtualRootPrefix(normalized)) {
             Optional<FileObject> granted = resourceRegistry.resolve(path);
-            if (granted.isPresent()) {
-                return new PathResult.Ok(granted.get(), false);
-            }
-            if (resourceRegistry.isVirtualPath(path)) {
+            if (granted.isEmpty()) {
                 return new PathResult.Err("Granted virtual path does not resolve: " + path
-                        + ". Accepted paths are project-relative or granted virtual paths (/tmp...).");
+                        + ". Accepted paths are {projectName}/relative/path, main-project-relative or granted virtual paths (/tmp...).");
             }
+            FileObject file = granted.get();
+            String realPath = normalizePath(file.getPath());
+            if (isHiddenPath(realPath)) {
+                return new PathResult.Err("Access denied by file filter: " + path);
+            }
+            return new PathResult.Ok(file, isReadOnlyPath(realPath));
         }
 
-        if (activeProject == null) {
-            return new PathResult.Err("No open project");
+        // 2/3. Project-prefixed paths or the main-project fallback.
+        Target target = resolveTarget(normalized);
+        if (target == null) {
+            return new PathResult.Err("No project is available. Add a project to the agent; accepted paths are {projectName}/relative/path or granted virtual paths (/tmp...).");
         }
-
-        if (isHiddenPath(normalized)) {
+        if (!target.relativePath().isEmpty() && isHiddenPath(target.relativePath())) {
             return new PathResult.Err("Access denied by file filter: " + path);
         }
 
-        FileObject root = activeProject.getProjectDirectory();
-        FileObject current = root;
-        for (String segment : normalized.split("/")) {
+        FileObject current = target.project().projectRoot();
+        for (String segment : target.relativePath().split("/")) {
             if (segment.isEmpty() || segment.equals(".")) {
                 continue;
             }
@@ -148,11 +210,11 @@ public abstract class AbstractToolchain {
             }
             current = current.getFileObject(segment);
             if (current == null) {
-                return new PathResult.Err("Path does not resolve inside project: " + path
-                        + ". Accepted paths are project-relative or granted virtual paths (/tmp...).");
+                return new PathResult.Err("Path does not resolve inside project " + target.project().safeName()
+                        + ": " + path + ". Accepted paths are {projectName}/relative/path or granted virtual paths (/tmp...).");
             }
         }
-        return new PathResult.Ok(current, isReadOnlyPath(normalized));
+        return new PathResult.Ok(current, isReadOnlyPath(target.relativePath()));
     }
 
     protected sealed interface NewPathResult {
@@ -173,44 +235,71 @@ public abstract class AbstractToolchain {
 
         String normalized = normalizePath(path);
 
-        // Explicitly granted virtual paths bypass project-root and filter
-        // restrictions (intentional user grant). The parent folder of a new
-        // file must resolve inside the granted resource.
+        // 1. Granted virtual parents resolve through the resource registry.
+        //    Resolution is grant-aware: only granted folders host new files;
+        //    a granted file allows writes/replacement at its own exact path.
+        //    Filters are checked against real paths, including the prospective
+        //    file name when a new child is created in a granted folder.
         if (resourceRegistry != null) {
             int slash = normalized.lastIndexOf('/');
             String dirPart = slash < 0 ? "" : normalized.substring(0, slash);
-            String fileName = slash < 0 ? normalized : normalized.substring(slash + 1);
-            if (!dirPart.isEmpty() && resourceRegistry.isVirtualPath(dirPart)) {
+            if (!dirPart.isEmpty() && resourceRegistry.isVirtualRootPrefix(dirPart)) {
+                String fileName = fileNameOf(normalized);
+                if (fileName.isBlank() || fileName.equals(".") || fileName.equals("..")) {
+                    return new NewPathResult.Err("Invalid file name: " + path);
+                }
+                // Granted folder parent: new files may be created inside it.
                 Optional<FileObject> dir = resourceRegistry.resolve(dirPart);
                 if (dir.isPresent() && dir.get().isFolder()) {
-                    return new NewPathResult.Ok(dir.get(), fileName);
+                    FileObject parent = dir.get();
+                    String realTargetPath = normalizePath(parent.getPath() + "/" + fileName);
+                    if (isHiddenPath(realTargetPath)) {
+                        return new NewPathResult.Err("Access denied by file filter: " + path);
+                    }
+                    if (isReadOnlyPath(realTargetPath)) {
+                        return new NewPathResult.Err("Path is read-only: " + path);
+                    }
+                    return new NewPathResult.Ok(parent, fileName);
                 }
-                return new NewPathResult.Err("Granted parent folder does not resolve: " + dirPart
-                        + ". Accepted paths are project-relative or granted virtual paths (/tmp...).");
+                // Exact granted file: allow writes/replacement of the granted
+                // file itself without opening its containing folder.
+                Optional<FileObject> target = resourceRegistry.resolve(normalized);
+                if (target.isPresent() && !target.get().isFolder() && target.get().getParent() != null) {
+                    FileObject file = target.get();
+                    String realTargetPath = normalizePath(file.getPath());
+                    if (isHiddenPath(realTargetPath)) {
+                        return new NewPathResult.Err("Access denied by file filter: " + path);
+                    }
+                    if (isReadOnlyPath(realTargetPath)) {
+                        return new NewPathResult.Err("Path is read-only: " + path);
+                    }
+                    return new NewPathResult.Ok(file.getParent(), fileName);
+                }
+                return new NewPathResult.Err("Parent folder is not granted as a folder: " + dirPart
+                        + ". Only individually granted files are accessible; grant the folder itself to create new files inside it.");
             }
         }
 
-        if (activeProject == null) {
-            return new NewPathResult.Err("No open project");
+        // 2/3. Project-prefixed paths or the main-project fallback.
+        Target target = resolveTarget(normalized);
+        if (target == null) {
+            return new NewPathResult.Err("No project is available. Add a project to the agent; accepted paths are {projectName}/relative/path or granted virtual paths (/tmp...).");
         }
-
-        if (isHiddenPath(normalized)) {
+        if (isHiddenPath(target.relativePath())) {
             return new NewPathResult.Err("Access denied by file filter: " + path);
         }
-        if (isReadOnlyPath(normalized)) {
+        if (isReadOnlyPath(target.relativePath())) {
             return new NewPathResult.Err("Path is read-only: " + path);
         }
 
-        int slash = normalized.lastIndexOf('/');
-        String dirPart = slash < 0 ? "" : normalized.substring(0, slash);
-        String fileName = slash < 0 ? normalized : normalized.substring(slash + 1);
-
+        String fileName = fileNameOf(normalized);
         if (fileName.isBlank() || fileName.equals(".") || fileName.equals("..")) {
             return new NewPathResult.Err("Invalid file name: " + path);
         }
+        int slash = target.relativePath().lastIndexOf('/');
+        String dirPart = slash < 0 ? "" : target.relativePath().substring(0, slash);
 
-        FileObject root = activeProject.getProjectDirectory();
-        FileObject current = root;
+        FileObject current = target.project().projectRoot();
         if (!dirPart.isEmpty()) {
             for (String segment : dirPart.split("/")) {
                 if (segment.isEmpty() || segment.equals(".")) {
@@ -222,12 +311,18 @@ public abstract class AbstractToolchain {
                 FileObject next = current.getFileObject(segment);
                 if (next == null || !next.isFolder()) {
                     return new NewPathResult.Err("Parent folder does not exist: " + dirPart
-                            + ". Accepted paths are project-relative or granted virtual paths (/tmp...).");
+                            + " in project " + target.project().safeName()
+                            + ". Accepted paths are {projectName}/relative/path or granted virtual paths (/tmp...).");
                 }
                 current = next;
             }
         }
         return new NewPathResult.Ok(current, fileName);
+    }
+
+    private static String fileNameOf(String normalizedPath) {
+        int slash = normalizedPath.lastIndexOf('/');
+        return slash < 0 ? normalizedPath : normalizedPath.substring(slash + 1);
     }
 
 }

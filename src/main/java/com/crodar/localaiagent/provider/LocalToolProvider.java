@@ -15,11 +15,13 @@
  */
 package com.crodar.localaiagent.provider;
 
+import com.crodar.localaiagent.service.projects.ProjectRegistry;
 import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.service.toolchain.AbstractToolchain;
-import com.crodar.localaiagent.service.toolchain.OperationalToolchain;
-import com.crodar.localaiagent.service.toolchain.ReadToolchain;
 import com.crodar.localaiagent.service.toolchain.IdeToolchain;
+import com.crodar.localaiagent.service.toolchain.OperationalToolchain;
+import com.crodar.localaiagent.service.toolchain.ProjectToolchain;
+import com.crodar.localaiagent.service.toolchain.ReadToolchain;
 import com.crodar.localaiagent.service.toolchain.WriteUpdateToolchain;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -32,14 +34,14 @@ import dev.langchain4j.service.tool.ToolProviderResult;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
-import org.netbeans.api.project.Project;
 
 /**
- * Provides the agent toolchain tools (read/write/operate/validate) to
+ * Provides the agent toolchain tools (read/write/operate/validate/project) to
  * langchain4j. The {@link ResourceRegistry} of user-granted virtual resources
- * shared by all toolchains is injected from outside (owned by the UI top
- * component): grants survive provider rebuilds. When no registry is injected,
- * a private fallback registry is created.
+ * and the {@link ProjectRegistry} of available projects shared by all
+ * toolchains are injected from outside (owned by the UI top component): the
+ * project list and grants survive provider rebuilds. When no registry is
+ * injected, a private fallback resource registry is created.
  *
  * @author Danil
  */
@@ -48,19 +50,27 @@ public class LocalToolProvider implements ToolProvider {
     protected boolean toolsEnabled = false;
     private final List<AbstractToolchain> toolList;
     private ResourceRegistry resourceRegistry;
+    private ProjectRegistry projectRegistry;
 
     public LocalToolProvider() {
-        this(null);
+        this(null, null);
     }
 
     /**
      * @param resourceRegistry shared registry of user-granted resources;
      *                         a private registry is created when null
+     * @param projectRegistry  shared registry of available projects; null
+     *                         means no projects are available
      */
-    public LocalToolProvider(ResourceRegistry resourceRegistry) {
+    public LocalToolProvider(ResourceRegistry resourceRegistry, ProjectRegistry projectRegistry) {
         this.resourceRegistry = resourceRegistry != null ? resourceRegistry : new ResourceRegistry();
-        toolList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain(), new IdeToolchain());
-        toolList.forEach(toolchain -> toolchain.setResourceRegistry(this.resourceRegistry));
+        this.projectRegistry = projectRegistry;
+        toolList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain(),
+                new IdeToolchain(), new ProjectToolchain());
+        toolList.forEach(toolchain -> {
+            toolchain.setResourceRegistry(this.resourceRegistry);
+            toolchain.setProjectRegistry(this.projectRegistry);
+        });
     }
 
     /**
@@ -71,8 +81,15 @@ public class LocalToolProvider implements ToolProvider {
     }
 
     /**
-     * Replaces the registry and propagates it to all toolchains, so grants
-     * stay consistent with path resolution.
+     * @return the registry of available projects
+     */
+    public ProjectRegistry getProjectRegistry() {
+        return projectRegistry;
+    }
+
+    /**
+     * Replaces the resource registry and propagates it to all toolchains, so
+     * grants stay consistent with path resolution.
      *
      * @param resourceRegistry registry to use; null is ignored
      */
@@ -85,16 +102,14 @@ public class LocalToolProvider implements ToolProvider {
     }
 
     /**
-     * Sets the active project for all toolchains, updates the registry
-     * display context and revokes all resource grants: virtual paths of the
-     * previous project no longer apply.
+     * Replaces the project registry and propagates it to all toolchains, so
+     * the project list stays consistent with path resolution.
+     *
+     * @param projectRegistry registry to use; null clears the project list
      */
-    public void setActiveProject(Project newProject) {
-        resourceRegistry.setActiveProject(newProject);
-        resourceRegistry.revokeAll();
-        toolList.forEach((itm) -> {
-            itm.setProject(newProject);
-        });
+    public void setProjectRegistry(ProjectRegistry projectRegistry) {
+        this.projectRegistry = projectRegistry;
+        toolList.forEach(toolchain -> toolchain.setProjectRegistry(projectRegistry));
     }
 
     /**

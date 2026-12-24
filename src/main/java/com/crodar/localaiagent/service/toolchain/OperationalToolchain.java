@@ -23,8 +23,13 @@ import org.openide.filesystems.FileUtil;
 import org.openide.util.Exceptions;
 
 /**
- * Operational tools (delete/move/copy). Paths are either project-relative
- * or granted virtual paths ({@code /tmp...}) announced in the system message.
+ * Operational tools (delete/move/copy). Paths are project-prefixed
+ * ({@code {projectName}/...}), main-project-relative, or granted virtual
+ * paths ({@code /tmp...}) announced in the state notice.
+ *
+ * <p>Recursive operations validate the complete source subtree before changing
+ * anything. A folder containing a hidden or read-only descendant is rejected
+ * instead of being partially deleted, moved or copied.</p>
  *
  * @author Danil
  */
@@ -32,6 +37,8 @@ public class OperationalToolchain extends AbstractToolchain {
 
     /**
      * Recursively deletes folder contents first, then the object itself.
+     * The caller must validate the subtree with
+     * {@link #filteredDescendantError(FileObject)} first.
      */
     private static void deleteRecursively(FileObject fo) throws IOException {
         for (FileObject child : fo.getChildren()) {
@@ -40,7 +47,33 @@ public class OperationalToolchain extends AbstractToolchain {
         fo.delete();
     }
 
-    @Tool("Delete file or directory. path may be project-relative or a granted virtual path (/tmp...)")
+    /**
+     * Finds a filter violation below the source folder without exposing an
+     * absolute filesystem path in the model-facing error.
+     *
+     * @param folder source folder to inspect
+     * @return an error message, or {@code null} when every descendant is
+     *         allowed by the filters
+     */
+    private String filteredDescendantError(FileObject folder) {
+        for (FileObject child : folder.getChildren()) {
+            if (isHiddenSegment(child.getNameExt())) {
+                return "Source contains a hidden descendant";
+            }
+            if (isReadOnlySegment(child.getNameExt())) {
+                return "Source contains a read-only descendant";
+            }
+            if (child.isFolder()) {
+                String error = filteredDescendantError(child);
+                if (error != null) {
+                    return error;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Tool("Delete file or directory. path may be {projectName}/relative/path, main-project-relative, or a granted virtual path (/tmp...)")
     public String deleteFile(
             @P("path to file directory") String path,
             @P(value = "flag for remove directory", defaultValue = "false") Boolean recursive
@@ -60,6 +93,12 @@ public class OperationalToolchain extends AbstractToolchain {
                     if (ok.file().isFolder() && !shouldRecurse) {
                         yield "Recursive flag wasn't set";
                     }
+                    if (ok.file().isFolder()) {
+                        String filterError = filteredDescendantError(ok.file());
+                        if (filterError != null) {
+                            yield "Deletion denied: " + filterError;
+                        }
+                    }
                     // delete recursively: first folder contents, then the object itself
                     deleteRecursively(ok.file());
                     yield "Path removed";
@@ -71,7 +110,7 @@ public class OperationalToolchain extends AbstractToolchain {
         };
     }
 
-    @Tool("Move|rename file. paths may be project-relative or granted virtual paths (/tmp...)")
+    @Tool("Move|rename file. paths may be {projectName}/relative/path, main-project-relative, or granted virtual paths (/tmp...)")
     public String moveFile(@P("path to file that need to be renamed") String oldPath, @P("New file path") String newPath) {
         return switch (resolveForOperations(oldPath)) {
             case AbstractToolchain.PathResult.Err errOld ->
@@ -79,6 +118,12 @@ public class OperationalToolchain extends AbstractToolchain {
             case AbstractToolchain.PathResult.Ok okOld -> {
                 if (okOld.readOnly()) {
                     yield "Source is read-only, move denied: " + oldPath;
+                }
+                if (okOld.file().isFolder()) {
+                    String filterError = filteredDescendantError(okOld.file());
+                    if (filterError != null) {
+                        yield "Move denied: " + filterError;
+                    }
                 }
 
                 yield switch (resolveForCreate(newPath)) {
@@ -98,12 +143,18 @@ public class OperationalToolchain extends AbstractToolchain {
         };
     }
 
-    @Tool("Copy file|directory. paths may be project-relative or granted virtual paths (/tmp...)")
+    @Tool("Copy file|directory. paths may be {projectName}/relative/path, main-project-relative, or granted virtual paths (/tmp...)")
     public String copyFile(@P("path to source file") String srcPath, @P("path to destination file") String destPath) {
         return switch (resolveForOperations(srcPath)) {
             case AbstractToolchain.PathResult.Err errOld ->
                 errOld.message();
             case AbstractToolchain.PathResult.Ok okOld -> {
+                if (okOld.file().isFolder()) {
+                    String filterError = filteredDescendantError(okOld.file());
+                    if (filterError != null) {
+                        yield "Copy denied: " + filterError;
+                    }
+                }
                 yield switch (resolveForCreate(destPath)) {
                     case AbstractToolchain.NewPathResult.Err errNew ->
                         errNew.message();

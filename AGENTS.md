@@ -77,7 +77,9 @@ Package layout under `com.crodar.localaiagent`:
 | `action` | NetBeans actions (e.g. `NewAgent`) |
 | `provider` | LLM providers (`Provider` abstract base, `OpenAi`, `LlamaCpp`), `ProviderRegistry`, `LocalToolProvider` (langchain4j tools), custom HTTP client |
 | `service` | `Assistant` (langchain4j AiServices), rendering (`HtmlRender`, `HtmlModifer`), editor tab glue |
-| `service.toolchain` | Agent-operable project tools: `ReadToolchain`, `WriteUpdateToolchain`, `OperationalToolchain` (base: `AbstractToolchain`) |
+| `service.toolchain` | Agent-operable project tools: `ReadToolchain`, `WriteUpdateToolchain`, `OperationalToolchain`, `IdeToolchain`, `ProjectToolchain` (base: `AbstractToolchain`)
+| `service.projects` | `ProjectRegistry`, `RegisteredProject`, `ProjectResource`: the list of projects available to the agent (safe names, main project, change notices)
+| `service.resources` | `ResourceRegistry`, `GrantedResource`, `Resource`: user-granted virtual resources, display paths and revocation API
 | `settings` | Options API panels (`BaseSettingsPanel`, `ProvidersPanel`, `FileFilterPanel` + `.form` files), `SettingsProvider` static config facade |
 
 ## Architecture Notes
@@ -93,14 +95,35 @@ Package layout under `com.crodar.localaiagent`:
   `ProviderRegistry.build(String key)`, keyed by simple class name).
 
 ### Toolchain (agent tools)
+- An agent window works with a **list of projects**, not a single active
+  project: `ProjectRegistry` (package `service.projects`) is owned by the UI
+  top component, insertion ordered (the first added project is the MAIN one),
+  and injected into providers/toolchains alongside `ResourceRegistry`.
 - All project file access goes through `AbstractToolchain.resolveForOperations`
-  / `resolveForCreate`, which:
-  - resolves paths **inside the active project root only** (paths escaping via
-    `..` are rejected),
-  - apply user-configurable filters: hidden segments (no access at all) and
-    read-only segments (no writes/creates).
-- Preserve these security invariants in any new tool: never allow the agent to
-  touch files outside the project root or into hidden/read-only paths.
+  / `resolveForCreate`, which resolve paths in this order:
+  1. granted virtual paths (`/tmp{hash}/...`) via `ResourceRegistry`;
+  2. project-prefixed paths (`{safeProjectName}/...`) inside the matching
+     registered project root;
+  3. unprefixed paths inside the MAIN project (rejected when no project is
+     available).
+  Paths escaping a root via `..` are rejected in every branch.
+- **Security invariant: hidden/read-only filters apply ALWAYS and to EVERY
+  path**, including granted virtual paths (grants no longer bypass filters):
+  hidden segments are unreachable, read-only segments deny writes/creates.
+  Never weaken this in any new tool.
+- **Security invariant: a granted FILE resolves only to the granted file
+  itself.** Folder grants open the folder and its descendants; granting a
+  single file never exposes its containing folder (no browsing, no sibling
+  files, no creation inside it). Grant the folder itself to open the folder.
+- Safe project names are deterministic (`sanitizedDisplayName_shortHash` of
+  the absolute root path); granted resources inside projects are displayed
+  with the safe-name scheme (`{safeName}/relative/path`) in the UI.
+- **Model-facing output never exposes absolute filesystem paths**: state
+  notifications, `listProjects`/`listGrantedResources` and the revocation
+  log contain only display/safe names and virtual paths (`/tmp{hash}/...`).
+- Revocation (grants and projects) is user-initiated via the top component's
+  public API; every change bumps a version counter so providers announce the
+  state change into chat history (revoked access + new available state).
 - After changing filter semantics, remember `reloadFileFilters()` re-reads
   settings from `SettingsProvider`.
 

@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 dandi.
+ * Copyright 2026 Danil.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,8 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.crodar.localaiagent.UI;
+package com.crodar.localaiagent.action;
 
+import com.crodar.localaiagent.UI.AgentControlTopComponent;
 import java.awt.event.ActionEvent;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
@@ -27,30 +28,35 @@ import org.openide.awt.ActionRegistration;
 import org.openide.util.ContextAwareAction;
 import org.openide.util.ImageUtilities;
 import org.openide.util.Lookup;
+import org.openide.util.NbBundle.Messages;
 import org.openide.util.actions.Presenter;
 
 /**
- * Class for open new chat tab with project link
+ * Adds the selected project to the most recently opened agent window; opens
+ * a new agent window when none is open. Adding the same project twice is a
+ * no-op.
  *
  * @author Danil
  */
 @ActionID(
         category = "LocalAiAgent",
-        id = "com.crodar.localaiagent.UI.SomeAction"
+        id = "com.crodar.localaiagent.action.AddProjectToAgent"
 )
 @ActionRegistration(
         iconInMenu = true,
-        displayName = "#CTL_OpenInAgentTabAction",
+        displayName = "#CTL_AddProjectToAgent",
         lazy = false
 )
 @ActionReference(path = "Projects/Actions", position = 100)
-public final class OpenInAgentTabAction extends AbstractAction implements ContextAwareAction {
+@Messages("CTL_AddProjectToAgent=Add project to open local agent")
+public final class AddProjectToAgent extends AbstractAction implements ContextAwareAction {
 
-    private static final String ICON_PATH = "com/crodar/localaiagent/UI/icon16.png";
+    private static final String ICON_PATH = "com/crodar/localaiagent/action/icon16.png";
     private static final ImageIcon ICON = ImageUtilities.loadImageIcon(ICON_PATH, false);
 
-    public OpenInAgentTabAction() {
-        putValue(SMALL_ICON, ICON);
+    @Override
+    public Action createContextAwareInstance(Lookup actionContext) {
+        return new ContextAction(actionContext);
     }
 
     @Override
@@ -58,17 +64,12 @@ public final class OpenInAgentTabAction extends AbstractAction implements Contex
         assert false;
     }
 
-    @Override
-    public Action createContextAwareInstance(Lookup actionContext) {
-        return new ContextAction(actionContext);
-    }
-
     private static final class ContextAction extends AbstractAction implements Presenter.Popup {
 
         private final Project project;
 
         ContextAction(Lookup context) {
-            super(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "CTL_OpenInAgentTabAction"), ICON);
+            super(org.openide.util.NbBundle.getMessage(AddProjectToAgent.class, "CTL_AddProjectToAgent"), ICON);
             this.project = context.lookup(Project.class);
             setEnabled(project != null);
             putValue("iconBase", ICON_PATH);
@@ -79,11 +80,15 @@ public final class OpenInAgentTabAction extends AbstractAction implements Contex
             if (project == null) {
                 return;
             }
-
-            AgentControlTopComponent tc = new AgentControlTopComponent();
-            tc.open();
-            tc.requestActive();
-            tc.setActiveProject(project);
+            AgentControlTopComponent tc = AgentControlTopComponent.getLastOpenedAgent();
+            if (tc == null || !tc.isOpened()) {
+                tc = new AgentControlTopComponent();
+                tc.open();
+                tc.requestActive();
+            } else {
+                tc.requestActive();
+            }
+            tc.addProject(project);
         }
 
         @Override
