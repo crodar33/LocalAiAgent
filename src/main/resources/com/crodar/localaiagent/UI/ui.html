@@ -34,6 +34,8 @@
                 float: right;
                 padding: 2px 0px;
                 font-size: 0.8em;
+                font-family: "DejaVu Sans Mono", "Consolas", "Noto Sans Mono", monospace;
+                font-variant-numeric: tabular-nums;
             }
             .aRow .statisitic span {
                 padding: 0px 5px;
@@ -82,7 +84,6 @@
                 border-spacing: initial;
             }
             table tbody tr:nth-child(odd) {
-
                 background-color: #F5FEFE;
             }
             table td {
@@ -109,18 +110,66 @@
         </style>
         <script>
             document.addEventListener('click', (e) => {
-                const btn = e.target.closest(".ico");
+                const target = e.target;
+                if (!target || !target.closest)
+                    return;
+                const btn = target.closest(".ico");
+                if (!btn)
+                    return;
                 const action = (btn.href.match(/action:\/\/(\w+)/) || [])[1] || '';
-                if (action !== '') {
+                if (action !== '')
                     e.preventDefault();
-                }
                 const codeBlock = btn.closest(".code-block");
+                if (!codeBlock || !window.javaBridge)
+                    return;
                 const code = codeBlock.querySelector("code");
                 if (!code)
                     return;
                 const lang = (code.className.match(/language-(\w+)/) || [])[1] || '';
-                javaBridge.handleAction(action, code.textContent, lang);
+                window.javaBridge.handleAction(action, code.textContent, lang);
             });
+
+            window.updateRow = function(rowId, html) {
+                const row = document.getElementById(rowId);
+                if (row)
+                    row.innerHTML = html;
+            };
+
+            window.appendRow = function(html) {
+                const body = document.getElementById('body');
+                if (!body)
+                    return;
+                const div = document.createElement('div');
+                div.innerHTML = html;
+                body.appendChild(div);
+            };
+
+            window.showError = function(rowId, html) {
+                const row = document.getElementById(rowId);
+                if (!row)
+                    return;
+                let error = row.querySelector('.error');
+                if (!error) {
+                    error = document.createElement('div');
+                    error.className = 'error';
+                    row.appendChild(error);
+                }
+                error.innerHTML = html;
+            };
+
+            window.appendError = function(html) {
+                const body = document.getElementById('body');
+                if (!body)
+                    return;
+                const div = document.createElement('div');
+                div.className = 'error';
+                div.innerHTML = html;
+                body.appendChild(div);
+            };
+
+            window.scrollToBottom = function() {
+                window.scrollTo(0, document.body.scrollHeight);
+            };
         </script>
     </head>
     <body id='body'>

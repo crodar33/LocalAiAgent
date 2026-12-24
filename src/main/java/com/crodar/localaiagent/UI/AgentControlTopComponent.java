@@ -4,7 +4,6 @@ import com.crodar.localaiagent.provider.Provider;
 import com.crodar.localaiagent.provider.ProviderRegistry;
 import com.crodar.localaiagent.service.ActionBridge;
 import com.crodar.localaiagent.service.EditorTab;
-import com.crodar.localaiagent.service.HtmlRender;
 import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.service.resources.GrantedResource;
 import com.crodar.localaiagent.service.resources.Resource;
@@ -13,38 +12,18 @@ import com.crodar.localaiagent.service.projects.ProjectResource;
 import com.crodar.localaiagent.service.projects.RegisteredProject;
 import com.crodar.localaiagent.settings.AIModelLink;
 import com.crodar.localaiagent.settings.SettingsProvider;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import javax.swing.DefaultComboBoxModel;
-import org.netbeans.api.settings.ConvertAsProperties;
-import org.openide.util.Exceptions;
-import org.openide.windows.TopComponent;
-import java.awt.BorderLayout;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.Transferable;
-import java.awt.dnd.DnDConstants;
-import java.awt.dnd.DropTarget;
-import java.awt.dnd.DropTargetAdapter;
-import java.awt.dnd.DropTargetDragEvent;
-import java.awt.dnd.DropTargetDropEvent;
 import java.awt.event.ItemEvent;
-import java.io.File;
 import java.util.List;
 import java.util.Optional;
-import javafx.application.Platform;
-import javafx.concurrent.Worker;
-import javafx.embed.swing.JFXPanel;
-import javafx.scene.Scene;
-import javafx.scene.web.WebView;
+import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListModel;
-import netscape.javascript.JSObject;
+import javax.swing.SwingUtilities;
+import javafx.application.Platform;
 import org.netbeans.api.project.Project;
+import org.netbeans.api.settings.ConvertAsProperties;
 import org.openide.filesystems.FileObject;
-import org.openide.filesystems.FileUtil;
-import org.openide.loaders.DataObject;
-import org.openide.util.Lookup;
-import org.w3c.dom.Document;
+import org.openide.util.Exceptions;
+import org.openide.windows.TopComponent;
 
 /**
  * Top component which displays something.
@@ -65,10 +44,9 @@ import org.w3c.dom.Document;
 )
 public class AgentControlTopComponent extends TopComponent {
 
-    protected int rowAssigned = 0;
     protected final javax.swing.Timer renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
-    protected WebView webView;
-    protected final HtmlRender htmlRender = new HtmlRender();
+    protected final AgentControlDnd dnd;
+    protected final AgentControlResultRender resultRender;
     protected final ResourceRegistry resourceRegistry = new ResourceRegistry();
     protected final ProjectRegistry projectRegistry = new ProjectRegistry();
     protected final ActionBridge ideActionBridge = new ActionBridge();
@@ -103,8 +81,18 @@ public class AgentControlTopComponent extends TopComponent {
 
         initAiModel();
         renderTimer.setCoalesce(true);
-        initResponseRender();
-        initDAD();
+        dnd = new AgentControlDnd(new AgentControlDnd.DropHandler() {
+            @Override
+            public boolean addProject(Project project) {
+                return addProjectFromDrop(project);
+            }
+
+            @Override
+            public boolean addResource(FileObject file) {
+                return addContextFile(file);
+            }
+        });
+        resultRender = new AgentControlResultRender(jPanelWeb, ideActionBridge, dnd::install);
         jFilesPanel.setVisible(false);
         jLinkedProjectTitle.setVisible(false);
     }
@@ -363,147 +351,54 @@ public class AgentControlTopComponent extends TopComponent {
     }// </editor-fold>//GEN-END:initComponents
 
     public void startRendering() {
+        if (aiProvider == null) {
+            return;
+        }
         aiProvider.resetBuffers();
         renderTimer.start();
     }
 
     public void stopRendering() {
         renderTimer.stop();
-        flushBuffers();
-        aiProvider.stopCommunication();
-    }
-
-    private static String toJsString(String s) {
-        StringBuilder sb = new StringBuilder("\"");
-        for (char c : s.toCharArray()) {
-            switch (c) {
-                case '\\' ->
-                    sb.append("\\\\");
-                case '"' ->
-                    sb.append("\\\"");
-                case '\n' ->
-                    sb.append("\\n");
-                case '\r' ->
-                    sb.append("\\r");
-                case '\t' ->
-                    sb.append("\\t");
-                case '\u2028' ->
-                    sb.append("\\u2028");
-                case '\u2029' ->
-                    sb.append("\\u2029");
-                default -> {
-                    if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        sb.append(c);
-                    }
-                }
-            }
-        }
-        return sb.append("\"").toString();
-    }
-
-    public void updateHtml(String message, int rowNumber) {
-        try {
-            String script;
-            if (message == null) {
-                return;
-            }
-            if (rowNumber > 0) {
-                String rowId = "responseRow_" + rowNumber;
-                script = "(function() {"
-                        + "  var row = document.getElementById('" + rowId + "');"
-                        + "  row.innerHTML = " + toJsString(message) + ";"
-                        + "})();";
-            } else {
-                script = "(function() {"
-                        + "  var row = document.getElementById('body');"
-                        + "  var div = document.createElement('div');"
-                        + "  div.innerHTML = " + toJsString(message) + ";"
-                        + "  row.appendChild(div);"
-                        + "})();";
-            }
-            webView.getEngine().executeScript(script);
-        } catch (Exception ex) {
-            Exceptions.printStackTrace(ex);
+        if (aiProvider != null) {
+            flushBuffers();
+            aiProvider.stopCommunication();
         }
     }
 
     public void flushBuffers() {
+        if (aiProvider == null) {
+            return;
+        }
         Provider.AiResults results = aiProvider.getResults();
         if (!results.response().isEmpty() || !results.thought().isEmpty()) {
             updateUiMessage(results.thought(), results.response());
         }
-
     }
 
     public void updateUiMessage(String thoughtMessage, String responseMessage) {
-        boolean autoScroll = jAutoScroll.isSelected();
-        Platform.runLater(() -> {
-            Document doc = webView.getEngine().getDocument();
-            if (doc == null) {
-                return;
-            }
-            //org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
-
-            InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui_row.html");
-            String html;
-            try {
-                html = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-                html = html.replace("{{thoughtHTML}}", htmlRender.toHtml(thoughtMessage))
-                        .replace("{{userMessage}}", lastUserMessage)
-                        .replace("{{messageHTML}}", htmlRender.toHtml(responseMessage))
-                        .replace("{{tokenUsed}}", String.valueOf(aiProvider.getResponseTokens()))
-                        .replace("{{executeTime}}", String.format("%.2f", ((double) System.currentTimeMillis() - aiProvider.getResponseTime()) / 1000));
-                updateHtml(html, rowAssigned);
-                if (autoScroll) {
-                    webView.getEngine().executeScript("window.scrollTo(0, document.body.scrollHeight);");
-                }
-            } catch (IOException ex) {
-                Exceptions.printStackTrace(ex);
-            }
-        });
-    }
-
-    public void setErrorMessage(String message) {
-        Platform.runLater(() -> {
-            if (message == null) {
-                return;
-            }
-            Document doc = webView.getEngine().getDocument();
-            //org.w3c.dom.Element row = doc.getElementById("responseRow_" + rowAssigned);
-            try {
-                String html = "<div class='error'>" + htmlRender.toHtml(message) + "</div>";
-                updateHtml(html, rowAssigned);
-            } catch (Exception ex) {
-                Exceptions.printStackTrace(ex);
-            }
-        });
-    }
-
-    public int reserveRow() {
-        rowAssigned++;
-        Platform.runLater(() -> {
-            InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui_row_wrapper .html");
-            String html;
-            try {
-                html = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-                html = html.replace("{{RowNamber}}", String.valueOf(rowAssigned))
-                        .replace("{{RowData}}", "");
-                updateHtml(html, 0);
-            } catch (IOException ex) {
-                Exceptions.printStackTrace(ex);
-            }
-        });
-        return rowAssigned;
+        long responseTime = aiProvider.getResponseTime();
+        long elapsedSeconds = responseTime > 0
+                ? Math.max(0, (System.currentTimeMillis() - responseTime) / 1000L)
+                : 0L;
+        resultRender.updateUiMessage(thoughtMessage, responseMessage,
+                aiProvider.getResponseTokens(), elapsedSeconds, jAutoScroll.isSelected());
     }
 
     public void sendUILock() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::sendUILock);
+            return;
+        }
         jRunButton.setEnabled(false);
         jRunButton.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text_running"));
     }
 
     public void senUIUnLock() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::senUIUnLock);
+            return;
+        }
         jRunButton.setEnabled(true);
         jRunButton.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text"));
         stopRendering();
@@ -565,7 +460,8 @@ public class AgentControlTopComponent extends TopComponent {
 
     private void jRunButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRunButtonActionPerformed
         if (jUserRequest.getText().isEmpty()) {
-            setErrorMessage("Empty prompt");
+            resultRender.setErrorMessage(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class,
+                    "AgentControlTopComponent.emptyPrompt"));
             return;
         }
         if (aiProviderTmp != null) {
@@ -574,15 +470,19 @@ public class AgentControlTopComponent extends TopComponent {
             aiProvider = aiProviderTmp;
             aiProviderTmp = null;
         }
+        if (aiProvider == null) {
+            jRunButton.setEnabled(false);
+            return;
+        }
         jSelectedModel.setEnabled(false);
         sendUILock();
-        this.reserveRow();
         lastUserMessage = jUserRequest.getText();
+        resultRender.reserveRow(lastUserMessage);
         startRendering();
 
         Provider.ThinkLevelDisplay thinkLevel = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
         aiProvider.getToolProvider().reloadFileFilters();
-        aiProvider.setReasoningEffort(thinkLevel.value());
+        aiProvider.setReasoningEffort(thinkLevel == null ? null : thinkLevel.value());
         // Prompt building (including the granted-resource notice inserted
         // into chat history) belongs to the provider: this component only
         // passes the user text and UI callbacks. Grants stay in the registry
@@ -595,7 +495,7 @@ public class AgentControlTopComponent extends TopComponent {
 
             @Override
             public void setErrorMessage(String m) {
-                AgentControlTopComponent.this.setErrorMessage(m);
+                AgentControlTopComponent.this.resultRender.setErrorMessage(m);
             }
         });
 
@@ -605,9 +505,11 @@ public class AgentControlTopComponent extends TopComponent {
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
         Platform.runLater(() -> {
             try {
-                String html = (String) webView.getEngine().executeScript("document.documentElement.outerHTML");
-                EditorTab.openNewTab(html);
-            } catch (IOException ex) {
+                String html = resultRender.exportHtml();
+                if (html != null) {
+                    EditorTab.openNewTab(html);
+                }
+            } catch (Exception ex) {
                 Exceptions.printStackTrace(ex);
             }
         });
@@ -618,15 +520,20 @@ public class AgentControlTopComponent extends TopComponent {
             return;
         }
         AIModelLink modelObj = (AIModelLink) jSelectedModel.getSelectedItem();
-        aiProviderTmp = buildProvider(modelObj);
-
-        if (aiProviderTmp.getAssistant() == null) {
-            jRunButton.setEnabled(false);
+        if (modelObj == null) {
+            return;
         }
+        Provider newProvider = buildProvider(modelObj);
+        if (newProvider == null || newProvider.getAssistant() == null) {
+            jRunButton.setEnabled(false);
+            return;
+        }
+        aiProviderTmp = newProvider;
 
         updateStatusBar(aiProviderTmp.getStatusBar());
         jThinkLevel.setModel(new javax.swing.DefaultComboBoxModel<>(aiProviderTmp.getThinkLevelList()));
     }//GEN-LAST:event_jSelectedModelItemStateChanged
+
 
     private void jUseToolchainActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jUseToolchainActionPerformed
         boolean enabled = jUseToolchain.isSelected();
@@ -670,6 +577,7 @@ public class AgentControlTopComponent extends TopComponent {
     @Override
     public void componentOpened() {
         lastOpenedAgent = this;
+        dnd.install(this);
     }
 
     /**
@@ -683,6 +591,10 @@ public class AgentControlTopComponent extends TopComponent {
     @Override
     public void componentClosed() {
         stopRendering();
+        resultRender.dispose();
+        if (lastOpenedAgent == this) {
+            lastOpenedAgent = null;
+        }
     }
 
     void writeProperties(java.util.Properties p) {
@@ -707,6 +619,7 @@ public class AgentControlTopComponent extends TopComponent {
 
         if (aiProvider == null || aiProvider.getAssistant() == null) {
             jRunButton.setEnabled(false);
+            return;
         }
 
         updateStatusBar(aiProvider.getStatusBar());
@@ -724,423 +637,21 @@ public class AgentControlTopComponent extends TopComponent {
         }
     }
 
-    private void initResponseRender() {
-        jPanelWeb.setLayout(new BorderLayout());
-        final JFXPanel jfxPanel = new JFXPanel();
-        jPanelWeb.removeAll();
-        jPanelWeb.add(jfxPanel, BorderLayout.CENTER);
-        Platform.runLater(() -> {
-            try {
-                webView = new WebView();
-                jfxPanel.setScene(new Scene(webView));
-
-                // The JavaFX scene can replace the Swing drop target. Restore
-                // the agent target on the EDT after the scene is installed.
-                javax.swing.SwingUtilities.invokeLater(
-                        () -> installDropTargets(jfxPanel, createDropTargetAdapter()));
-
-                InputStream is = AgentControlTopComponent.class.getResourceAsStream("ui.html");
-
-                String templateBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-                webView.getEngine().loadContent(templateBody);
-                webView.getEngine().getLoadWorker().stateProperty().addListener((obs, oldState, newState) -> {
-                    if (newState == Worker.State.SUCCEEDED) {
-                        JSObject window = (JSObject) webView.getEngine().executeScript("window");
-                        window.setMember("javaBridge", ideActionBridge);
-                    }
-                });
-            } catch (IOException ex) {
-                webView.getEngine().loadContent("<html><body>Unable to load template</body></html>");
-                Exceptions.printStackTrace(ex);
-            }
-        });
-    }
-
-    private boolean canAccept(Transferable t) {
-        if (t == null) {
+    private boolean addProjectFromDrop(Project project) {
+        if (project == null || projectRegistry.add(project) == null) {
             return false;
-        }
-        try {
-            if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                return true;
-            }
-            if (hasIdeFlavor(t)) {
-                return true;
-            }
-            // Some IDE transferables expose a generic flavor. Inspect the
-            // data only as a fallback for those transferables.
-            return extractDragObject(t) != null;
-        } catch (Exception ex) {
-            return false;
-        }
-    }
-
-    private boolean hasIdeFlavor(Transferable t) {
-        if (t == null) {
-            return false;
-        }
-        try {
-            DataFlavor[] flavors = t.getTransferDataFlavors();
-            if (flavors != null) {
-                for (DataFlavor flavor : flavors) {
-                    if (isIdeFlavor(flavor)) {
-                        return true;
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-            // A flavor list is not available; the drop handler will reject
-            // an unsupported transferable.
-        }
-        return false;
-    }
-
-    /**
-     * Checks a flavor without reading its data. IDE drag sources are not
-     * required to make node or project data available while dragEnter and
-     * dragOver are delivered. Reading the data only at drop time is why the
-     * drop could work while the drag cursor remained unchanged.
-     */
-    private boolean isIdeFlavor(DataFlavor flavor) {
-        if (flavor == null) {
-            return false;
-        }
-        Class<?> type = flavor.getRepresentationClass();
-        if (type != null) {
-            if (Project.class.isAssignableFrom(type)
-                    || FileObject.class.isAssignableFrom(type)
-                    || DataObject.class.isAssignableFrom(type)
-                    || Lookup.class.isAssignableFrom(type)
-                    || org.openide.nodes.Node.class.isAssignableFrom(type)) {
-                return true;
-            }
-            if (type.isArray()
-                    && org.openide.nodes.Node.class.isAssignableFrom(type.getComponentType())) {
-                return true;
-            }
-        }
-        String mimeType = flavor.getMimeType();
-        if (mimeType == null) {
-            return false;
-        }
-        String normalized = mimeType.toLowerCase(java.util.Locale.ROOT);
-        return normalized.contains("openide")
-                && (normalized.contains("node")
-                || normalized.contains("project")
-                || normalized.contains("dataobject"));
-    }
-
-    /**
-     * Extracts an IDE project or file from a drop transferable. NodeTransfer is
-     * checked first because a project drag can also expose a file-list flavor
-     * for its root directory.
-     */
-    private Object extractDragObject(Transferable t) {
-        if (t == null) {
-            return null;
-        }
-        try {
-            Object fromNodes = extractFromNodes(org.openide.nodes.NodeTransfer.nodes(
-                    t, org.openide.nodes.NodeTransfer.DND_COPY_OR_MOVE));
-            if (fromNodes != null) {
-                return fromNodes;
-            }
-        } catch (Exception ignored) {
-            // Try the individual flavors below.
-        }
-
-        DataFlavor[] flavors;
-        try {
-            flavors = t.getTransferDataFlavors();
-        } catch (Exception ignored) {
-            return null;
-        }
-        Object firstFile = null;
-        if (flavors != null) {
-            for (DataFlavor flavor : flavors) {
-                try {
-                    Object fromData = extractFromData(t.getTransferData(flavor));
-                    if (fromData instanceof Project project) {
-                        return project;
-                    }
-                    if (firstFile == null && fromData instanceof FileObject file) {
-                        firstFile = file;
-                    }
-                } catch (Exception ignored) {
-                    // Some flavors are not readable; try the remaining ones.
-                }
-            }
-        }
-        return firstFile;
-    }
-
-    private Object extractFromData(Object data) {
-        if (data instanceof Project project) {
-            return project;
-        }
-        if (data instanceof org.openide.nodes.Node[] nodes) {
-            return extractFromNodes(nodes);
-        }
-        if (data instanceof org.openide.nodes.Node node) {
-            return extractFromNodes(new org.openide.nodes.Node[]{node});
-        }
-        if (data instanceof DataObject dataObject) {
-            return dragObjectFromFile(dataObject.getPrimaryFile());
-        }
-        if (data instanceof FileObject file) {
-            return dragObjectFromFile(file);
-        }
-        if (data instanceof Lookup lookup) {
-            FileObject file = fileFromLookup(lookup);
-            Project project = lookup.lookup(Project.class);
-            if (project != null) {
-                FileObject root = project.getProjectDirectory();
-                if (file == null || root == null || samePath(file, root)) {
-                    return project;
-                }
-            }
-            return dragObjectFromFile(file);
-        }
-        return null;
-    }
-
-    private Object extractFromNodes(org.openide.nodes.Node[] nodes) {
-        if (nodes == null) {
-            return null;
-        }
-
-        // A project node can also contain a DataObject for its root. Do not
-        // mistake a regular file node for a project when both are present.
-        for (org.openide.nodes.Node node : nodes) {
-            if (node == null) {
-                continue;
-            }
-            Lookup lookup = node.getLookup();
-            if (lookup == null) {
-                continue;
-            }
-
-            Project project = lookup.lookup(Project.class);
-            if (project == null) {
-                /* hack fro get html project, it happen that lookcup have only org.openide.nodes.AbstractNode  */
-                project = lookup.lookupAll(Object.class)
-                        .stream()
-                        .filter(Project.class::isInstance)
-                        .map(Project.class::cast)
-                        .findFirst()
-                        .orElse(null);
-            }
-            if (project == null) {
-                continue;
-            }
-            FileObject file = fileFromLookup(lookup);
-            FileObject root = project.getProjectDirectory();
-            if (file == null || root == null || samePath(file, root)) {
-                return project;
-            }
-        }
-
-        // Prefer a project root over an ordinary file when a drag contains
-        // several nodes and only some of them expose Project directly.
-        for (org.openide.nodes.Node node : nodes) {
-            if (node == null) {
-                continue;
-            }
-            Project project = projectForRoot(fileFromLookup(node.getLookup()));
-            if (project != null) {
-                return project;
-            }
-        }
-
-        for (org.openide.nodes.Node node : nodes) {
-            if (node == null) {
-                continue;
-            }
-            FileObject file = fileFromLookup(node.getLookup());
-            if (file != null) {
-                return file;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Converts a dragged file object to its project only when the object is the
-     * project root. Files and folders inside a project remain ordinary granted
-     * resources.
-     */
-    private Object dragObjectFromFile(FileObject file) {
-        if (file == null) {
-            return null;
-        }
-        Project project = projectForRoot(file);
-        return project == null ? file : project;
-    }
-
-    private Project projectForRoot(FileObject file) {
-        if (file == null || !file.isFolder()) {
-            return null;
-        }
-        try {
-            // Some project types do not put Project in the dragged node's
-            // lookup. FileOwnerQuery also covers HTML/web project roots.
-            Project project = org.netbeans.api.project.FileOwnerQuery.getOwner(file);
-            if (project != null && samePath(project.getProjectDirectory(), file)) {
-                return project;
-            }
-        } catch (RuntimeException ignored) {
-            // The file can still be granted as a regular resource.
-        }
-        return null;
-    }
-
-    private FileObject fileFromLookup(Lookup lookup) {
-        if (lookup == null) {
-            return null;
-        }
-        DataObject dataObject = lookup.lookup(DataObject.class);
-        if (dataObject != null) {
-            FileObject file = dataObject.getPrimaryFile();
-            if (file != null) {
-                return file;
-            }
-        }
-        return lookup.lookup(FileObject.class);
-    }
-
-    private boolean samePath(FileObject first, FileObject second) {
-        return first != null && second != null
-                && (first.equals(second)
-                || java.util.Objects.equals(first.getPath(), second.getPath()));
-    }
-
-    private void addContextFile(FileObject fo) {
-        // The registry is the single source of truth: it stores the granted
-        // resource (file, display path and virtual root) and deduplicates
-        // grants by path, so the UI list never diverges from the registry.
-        if (resourceRegistry.grant(fo) == null) {
-            return;
         }
         refreshAddedResourcesList();
+        return true;
     }
 
-    private void handleDrop(DropTargetDropEvent e) {
-        try {
-            Transferable t = e.getTransferable();
-
-            Object obj = extractDragObject(t);
-
-            // IDE objects must be handled before the OS file-list flavor:
-            // a dragged project can expose both.
-            if (obj instanceof Project project) {
-                acceptDrop(e);
-                addProject(project);
-                e.dropComplete(true);
-                return;
-            }
-            if (obj instanceof FileObject file) {
-                acceptDrop(e);
-                addContextFile(file);
-                e.dropComplete(true);
-                return;
-            }
-
-            // A file, folder, or project root dragged as a file list. The
-            // root check is important for project types which expose only
-            // javaFileListFlavor instead of a Project in their node lookup.
-            if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                acceptDrop(e);
-                List<?> files = (List<?>) t.getTransferData(DataFlavor.javaFileListFlavor);
-                if (files != null) {
-                    for (Object item : files) {
-                        if (item instanceof File file) {
-                            FileObject fo = FileUtil.toFileObject(file);
-                            Object dropped = dragObjectFromFile(fo);
-                            if (dropped instanceof Project project) {
-                                addProject(project);
-                            } else if (dropped instanceof FileObject resource) {
-                                addContextFile(resource);
-                            }
-                        }
-                    }
-                }
-                e.dropComplete(true);
-                return;
-            }
-
-            e.rejectDrop();
-        } catch (Exception ex) {
-            e.rejectDrop();
-            Exceptions.printStackTrace(ex);
+    private boolean addContextFile(FileObject file) {
+        // The registry is the single source of truth for grants and dedupe.
+        if (resourceRegistry.grant(file) == null) {
+            return false;
         }
-    }
-
-    private int preferredAction(int sourceActions) {
-        if ((sourceActions & DnDConstants.ACTION_COPY) != 0) {
-            return DnDConstants.ACTION_COPY;
-        }
-        if ((sourceActions & DnDConstants.ACTION_MOVE) != 0) {
-            return DnDConstants.ACTION_MOVE;
-        }
-        return DnDConstants.ACTION_COPY;
-    }
-
-    private void acceptDrop(DropTargetDropEvent e) {
-        int action = e.getDropAction();
-        if (action != DnDConstants.ACTION_COPY && action != DnDConstants.ACTION_MOVE) {
-            action = preferredAction(e.getSourceActions());
-        }
-        e.acceptDrop(action);
-    }
-
-    private DropTargetAdapter createDropTargetAdapter() {
-        return new DropTargetAdapter() {
-            @Override
-            public void dragEnter(DropTargetDragEvent e) {
-                if (canAccept(e.getTransferable())) {
-                    e.acceptDrag(preferredAction(e.getSourceActions()));
-                } else {
-                    e.rejectDrag();
-                }
-            }
-
-            @Override
-            public void dragOver(DropTargetDragEvent e) {
-                if (canAccept(e.getTransferable())) {
-                    e.acceptDrag(preferredAction(e.getSourceActions()));
-                } else {
-                    e.rejectDrag();
-                }
-            }
-
-            @Override
-            public void drop(DropTargetDropEvent e) {
-                handleDrop(e);
-            }
-        };
-    }
-
-    private void initDAD() {
-        DropTargetAdapter adapter = createDropTargetAdapter();
-        installDropTargets(this, adapter);
-    }
-
-    /**
-     * DropTarget is not inherited by child components. Install the same adapter
-     * throughout the component tree so drag feedback and drops work over the
-     * WebView panel and the Swing controls as well as over blanks.
-     */
-    private void installDropTargets(java.awt.Component component, DropTargetAdapter adapter) {
-        if (component == null) {
-            return;
-        }
-        component.setDropTarget(new DropTarget(
-                component, DnDConstants.ACTION_COPY_OR_MOVE, adapter, true));
-        if (component instanceof java.awt.Container container) {
-            for (java.awt.Component child : container.getComponents()) {
-                installDropTargets(child, adapter);
-            }
-        }
+        refreshAddedResourcesList();
+        return true;
     }
 
     /**
@@ -1153,73 +664,7 @@ public class AgentControlTopComponent extends TopComponent {
      * @param project project to add
      */
     public void addProject(Project project) {
-        if (project == null) {
-            return;
-        }
-        projectRegistry.add(project);
-        refreshAddedResourcesList();
+        addProjectFromDrop(project);
     }
 
-    /**
-     * @return the available projects in insertion order (first is main)
-     */
-    public List<RegisteredProject> getAvailableProjects() {
-        return projectRegistry.projects();
-    }
-
-    /**
-     * @return the granted resources sorted by display path
-     */
-    public List<GrantedResource> getGrantedResources() {
-        return resourceRegistry.grantedResources();
-    }
-
-    /**
-     * Removes a project from the agent's available set and revokes all grants
-     * located inside its root (cascade). The next added project becomes the
-     * main one (FIFO). Intended for the user-built UI form.
-     *
-     * @param safeName safe path prefix of the project
-     * @return true when the project was available and removed
-     */
-    public boolean removeProject(String safeName) {
-        Optional<RegisteredProject> project = projectRegistry.findBySafeName(safeName);
-        if (project.isEmpty()) {
-            return false;
-        }
-        resourceRegistry.revokeInside(project.get().projectRoot());
-        projectRegistry.removeBySafeName(safeName);
-        refreshAddedResourcesList();
-        return true;
-    }
-
-    /**
-     * Revokes a single granted resource (file or folder). Intended for the
-     * user-built UI form.
-     *
-     * @param resource granted file or folder
-     * @return true when the resource was granted and revoked
-     */
-    public boolean revokeResource(FileObject resource) {
-        boolean revoked = resourceRegistry.revoke(resource);
-        if (revoked) {
-            refreshAddedResourcesList();
-        }
-        return revoked;
-    }
-
-    /**
-     * Revokes a granted resource by absolute or virtual path. Intended for the
-     * user-built UI form.
-     *
-     * @param path absolute or virtual (/tmp...) path of a granted resource
-     * @return true when at least one grant was revoked
-     */
-    public boolean revokeResourceByPath(String path) {
-        boolean revoked = resourceRegistry.revokeByPath(path);
-        if (revoked) {
-            refreshAddedResourcesList();
-        }
-        return revoked;
-    }
 }

@@ -24,6 +24,7 @@ import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
 
 /**
+ * Converts Markdown to HTML for the result view.
  *
  * @author Danil
  */
@@ -31,6 +32,7 @@ public class HtmlRender {
 
     private final Parser parser;
     private final HtmlRenderer render;
+    private final HtmlRenderer escapedRender;
 
     public HtmlRender() {
         List<Extension> extensions = List.of(
@@ -46,9 +48,24 @@ public class HtmlRender {
                 .nodeRendererFactory(context -> new HtmlModifer(context))
                 .extensions(extensions)
                 .build();
+        escapedRender = HtmlRenderer.builder()
+                .nodeRendererFactory(context -> new HtmlModifer(context))
+                .extensions(extensions)
+                .escapeHtml(true)
+                .build();
     }
 
     public String toHtml(String markdown) {
-        return render.render(parser.parse(markdown));
+        return render.render(parser.parse(markdown == null ? "" : markdown));
+    }
+
+    /**
+     * Renders Markdown while escaping raw HTML from the source.
+     *
+     * @param markdown Markdown source
+     * @return HTML with raw HTML source escaped
+     */
+    public String toHtmlEscaped(String markdown) {
+        return escapedRender.render(parser.parse(markdown == null ? "" : markdown));
     }
 }
