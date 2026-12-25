@@ -10,6 +10,7 @@
             }
             body {
                 font-family: "DejaVu Sans", "Segoe UI", "Noto Sans Symbols 2", sans-serif;
+                font-size: {{baseFontSize}};
             }
             .aRow {
                 border: 1px solid gray;
@@ -36,10 +37,10 @@
                 font-size: 0.8em;
                 font-family: "DejaVu Sans Mono", "Consolas", "Noto Sans Mono", monospace;
                 font-variant-numeric: tabular-nums;
+                background-color: lightgray;
             }
             .aRow .statisitic span {
                 padding: 0px 5px;
-                background-color: lightgray;
             }
             p, ol, ul {
                 margin: 5px 5px 15px 10px;
@@ -90,8 +91,8 @@
                 padding: 3px;
             }
             .ico {
-                font-size: 20px;
-                font: monospace;
+                font-size: 1.25em;
+                font-family: monospace;
                 cursor: pointer;
                 text-decoration: none;
             }
@@ -128,6 +129,22 @@
                 const lang = (code.className.match(/language-(\w+)/) || [])[1] || '';
                 window.javaBridge.handleAction(action, code.textContent, lang);
             });
+
+            let baseFontSize = '{{baseFontSize}}';
+
+            window.addEventListener('wheel', (event) => {
+                if (!event.ctrlKey || event.deltaY === 0)
+                    return;
+                event.preventDefault();
+                const match = baseFontSize.match(/^(\d+(?:\.\d+)?|\.\d+)(px|pt)$/);
+                if (!match || !document.body)
+                    return;
+                const value = Number(match[1]) + (event.deltaY < 0 ? 1 : -1);
+                if (!Number.isFinite(value) || value <= 0)
+                    return;
+                baseFontSize = String(value) + match[2];
+                document.body.style.fontSize = baseFontSize;
+            }, { passive: false });
 
             window.updateRow = function(rowId, html) {
                 const row = document.getElementById(rowId);

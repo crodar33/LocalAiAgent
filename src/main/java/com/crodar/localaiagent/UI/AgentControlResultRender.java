@@ -289,7 +289,9 @@ public final class AgentControlResultRender {
                     }
                 }
             });
-            view.getEngine().loadContent(readTemplate(MAIN_TEMPLATE));
+            String html = renderTemplate(readTemplate(MAIN_TEMPLATE), Map.of(
+                    "baseFontSize", com.crodar.localaiagent.settings.SettingsProvider.getBaseFontSize()));
+            view.getEngine().loadContent(html);
         } catch (Exception ex) {
             Exceptions.printStackTrace(ex);
             if (webView != null) {

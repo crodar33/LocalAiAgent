@@ -51,6 +51,9 @@ public class AgentControlTopComponent extends TopComponent {
     protected final ProjectRegistry projectRegistry = new ProjectRegistry();
     protected final ActionBridge ideActionBridge = new ActionBridge();
     protected final DefaultListModel<Resource> addedFiles = new DefaultListModel<>();
+    private final javax.swing.JPopupMenu resourceContextMenu = new javax.swing.JPopupMenu();
+    // Retained for the future Delete and read-only menu actions.
+    private Resource contextMenuResource;
     protected String lastUserMessage = "";
     private static volatile AgentControlTopComponent lastOpenedAgent;
     protected Provider aiProvider;
@@ -62,6 +65,9 @@ public class AgentControlTopComponent extends TopComponent {
 
     public AgentControlTopComponent() {
         initComponents();
+        initResourceListBehavior();
+        jUserRequest.addMouseWheelListener(this::jUserRequestMouseWheel);
+        jScrollPane2.addMouseWheelListener(this::jUserRequestMouseWheel);
         // The resource registry computes display paths through the project
         // registry (safe-name scheme); wire it once for the whole window.
         resourceRegistry.setProjectRegistry(projectRegistry);
@@ -110,6 +116,7 @@ public class AgentControlTopComponent extends TopComponent {
         jPanelWeb = new javax.swing.JPanel();
         jLabel1 = new javax.swing.JLabel();
         JPanelUserUi = new javax.swing.JPanel();
+        jSplitRequestFIles = new javax.swing.JSplitPane();
         jPromptPanel = new javax.swing.JPanel();
         label3 = new java.awt.Label();
         jScrollPane2 = new javax.swing.JScrollPane();
@@ -144,7 +151,7 @@ public class AgentControlTopComponent extends TopComponent {
             .addGroup(jPanelWebLayout.createSequentialGroup()
                 .addGap(162, 162, 162)
                 .addComponent(jLabel1)
-                .addContainerGap(345, Short.MAX_VALUE))
+                .addContainerGap(411, Short.MAX_VALUE))
         );
         jPanelWebLayout.setVerticalGroup(
             jPanelWebLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -160,6 +167,9 @@ public class AgentControlTopComponent extends TopComponent {
 
         JPanelUserUi.setLayout(new java.awt.GridBagLayout());
 
+        jSplitRequestFIles.setDividerLocation(300);
+        jSplitRequestFIles.setResizeWeight(1.0);
+
         jPromptPanel.setLayout(new java.awt.BorderLayout());
 
         label3.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label3.text")); // NOI18N
@@ -172,16 +182,9 @@ public class AgentControlTopComponent extends TopComponent {
 
         jPromptPanel.add(jScrollPane2, java.awt.BorderLayout.CENTER);
 
-        gridBagConstraints = new java.awt.GridBagConstraints();
-        gridBagConstraints.gridx = 0;
-        gridBagConstraints.gridy = 0;
-        gridBagConstraints.fill = java.awt.GridBagConstraints.BOTH;
-        gridBagConstraints.weightx = 1.0;
-        gridBagConstraints.weighty = 1.0;
-        JPanelUserUi.add(jPromptPanel, gridBagConstraints);
+        jSplitRequestFIles.setLeftComponent(jPromptPanel);
 
         jFilesPanel.setMinimumSize(new java.awt.Dimension(200, 37));
-        jFilesPanel.setName(""); // NOI18N
         jFilesPanel.setLayout(new java.awt.BorderLayout());
 
         label4.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.label4.text")); // NOI18N
@@ -190,13 +193,17 @@ public class AgentControlTopComponent extends TopComponent {
         jAddedResoursesList.setModel(addedFiles);
         jScrollPane1.setViewportView(jAddedResoursesList);
 
-        jFilesPanel.add(jScrollPane1, java.awt.BorderLayout.LINE_END);
+        jFilesPanel.add(jScrollPane1, java.awt.BorderLayout.CENTER);
+
+        jSplitRequestFIles.setRightComponent(jFilesPanel);
 
         gridBagConstraints = new java.awt.GridBagConstraints();
-        gridBagConstraints.gridx = 1;
+        gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 0;
-        gridBagConstraints.fill = java.awt.GridBagConstraints.VERTICAL;
-        JPanelUserUi.add(jFilesPanel, gridBagConstraints);
+        gridBagConstraints.fill = java.awt.GridBagConstraints.BOTH;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.weighty = 1.0;
+        JPanelUserUi.add(jSplitRequestFIles, gridBagConstraints);
 
         jActionPanel.setLayout(new java.awt.GridBagLayout());
 
@@ -247,7 +254,7 @@ public class AgentControlTopComponent extends TopComponent {
         jActionPanel.add(jStopButton, gridBagConstraints);
 
         gridBagConstraints = new java.awt.GridBagConstraints();
-        gridBagConstraints.gridx = 2;
+        gridBagConstraints.gridx = 1;
         gridBagConstraints.gridy = 0;
         gridBagConstraints.fill = java.awt.GridBagConstraints.VERTICAL;
         JPanelUserUi.add(jActionPanel, gridBagConstraints);
@@ -327,7 +334,7 @@ public class AgentControlTopComponent extends TopComponent {
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 1;
-        gridBagConstraints.gridwidth = 3;
+        gridBagConstraints.gridwidth = 2;
         gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
         JPanelUserUi.add(jSettingsPanel, gridBagConstraints);
 
@@ -339,16 +346,101 @@ public class AgentControlTopComponent extends TopComponent {
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
-                .addComponent(jSplitPane1)
-                .addContainerGap())
+                .addComponent(jSplitPane1))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
-                .addComponent(jSplitPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 491, Short.MAX_VALUE))
+                .addComponent(jSplitPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 498, Short.MAX_VALUE))
         );
     }// </editor-fold>//GEN-END:initComponents
+
+    private void initResourceListBehavior() {
+        jAddedResoursesList.setCellRenderer(new ResourceListCellRenderer());
+        jAddedResoursesList.setFixedCellHeight(-1);
+        jScrollPane1.setHorizontalScrollBarPolicy(
+                javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        jScrollPane1.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent evt) {
+                updateResourceListCellWidth();
+            }
+        });
+        jSplitRequestFIles.addPropertyChangeListener(javax.swing.JSplitPane.DIVIDER_LOCATION_PROPERTY,
+                evt -> updateResourceListCellWidth());
+        updateResourceListCellWidth();
+        resourceContextMenu.add(new javax.swing.JMenuItem(
+                org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class,
+                        "AgentControlTopComponent.resourceDelete")));
+        resourceContextMenu.add(new javax.swing.JMenuItem(
+                org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class,
+                        "AgentControlTopComponent.resourceReadOnly")));
+        jAddedResoursesList.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent evt) {
+                showResourceContextMenu(evt);
+            }
+
+            @Override
+            public void mouseReleased(java.awt.event.MouseEvent evt) {
+                showResourceContextMenu(evt);
+            }
+        });
+    }
+
+    private void updateResourceListCellWidth() {
+        int width = jScrollPane1.getViewport().getWidth();
+        if (width <= 0) {
+            width = ResourceListCellRenderer.DEFAULT_CELL_WIDTH;
+        }
+        if (jAddedResoursesList.getFixedCellWidth() != width) {
+            jAddedResoursesList.setFixedCellWidth(width);
+        }
+        jAddedResoursesList.revalidate();
+        jAddedResoursesList.repaint();
+        jScrollPane1.revalidate();
+        jScrollPane1.repaint();
+    }
+
+    private void showResourceContextMenu(java.awt.event.MouseEvent evt) {
+        if (!evt.isPopupTrigger() && evt.getButton() != java.awt.event.MouseEvent.BUTTON3) {
+            return;
+        }
+        if (resourceContextMenu.isVisible()) {
+            return;
+        }
+        int index = jAddedResoursesList.locationToIndex(evt.getPoint());
+        if (index < 0) {
+            return;
+        }
+        java.awt.Rectangle bounds = jAddedResoursesList.getCellBounds(index, index);
+        if (bounds == null || !bounds.contains(evt.getPoint())) {
+            return;
+        }
+        jAddedResoursesList.setSelectedIndex(index);
+        contextMenuResource = jAddedResoursesList.getModel().getElementAt(index);
+        resourceContextMenu.show(jAddedResoursesList, evt.getX(), evt.getY());
+    }
+
+    private void jUserRequestMouseWheel(java.awt.event.MouseWheelEvent evt) {
+        if (evt.isConsumed() || !evt.isControlDown()) {
+            return;
+        }
+        int rotation = evt.getWheelRotation();
+        if (rotation == 0) {
+            return;
+        }
+        java.awt.Font font = jUserRequest.getFont();
+        if (font == null) {
+            return;
+        }
+        float newSize = font.getSize2D() + (rotation < 0 ? 1.0f : -1.0f);
+        if (newSize > 0) {
+            jUserRequest.setFont(font.deriveFont(newSize));
+        }
+        evt.consume();
+    }
 
     public void startRendering() {
         if (aiProvider == null) {
@@ -430,6 +522,7 @@ public class AgentControlTopComponent extends TopComponent {
      * (the project stays in the title label).
      */
     private void refreshAddedResourcesList() {
+        int lastSize = addedFiles.size();
         addedFiles.clear();
         List<RegisteredProject> projects = projectRegistry.projects();
         if (projects.size() > 1) {
@@ -441,6 +534,11 @@ public class AgentControlTopComponent extends TopComponent {
             addedFiles.addElement(resource);
         }
         jFilesPanel.setVisible(!addedFiles.isEmpty());
+        if (lastSize == 0 && addedFiles.size() > 0) {
+            jSplitRequestFIles.revalidate();
+            jSplitRequestFIles.repaint();
+            jSplitRequestFIles.setDividerLocation(jSplitRequestFIles.getWidth() - 200);
+        }
         refreshProjectTitle();
     }
 
@@ -564,6 +662,7 @@ public class AgentControlTopComponent extends TopComponent {
     private javax.swing.JComboBox<AIModelLink> jSelectedModel;
     private javax.swing.JPanel jSettingsPanel;
     private javax.swing.JSplitPane jSplitPane1;
+    private javax.swing.JSplitPane jSplitRequestFIles;
     private javax.swing.JButton jStopButton;
     private javax.swing.JComboBox<Provider.ThinkLevelDisplay> jThinkLevel;
     private javax.swing.JCheckBox jUseToolchain;

@@ -25,6 +25,35 @@ public final class SettingsProvider {
     public static final String SETTING_FILE_FILTER_HIDE = "LocalAIAgent_file_filter_hide";
     public static final String SETTING_FILE_FILTER_READONLY = "LocalAIAgent_file_filter_readonly";
     public static final String SETTING_DEFAULT_JSON = "[]";
+    public static final String SETTING_BASE_FONT_SIZE = "LocalAIAgent_base_font_size";
+    public static final String DEFAULT_BASE_FONT_SIZE = "14px";
+    private static final java.util.regex.Pattern BASE_FONT_SIZE_PATTERN =
+            java.util.regex.Pattern.compile("^(?:\\d+(?:\\.\\d+)?|\\.\\d+)(px|pt)$");
+
+    public static boolean isValidBaseFontSize(String value) {
+        if (value == null || !BASE_FONT_SIZE_PATTERN.matcher(value).matches()) {
+            return false;
+        }
+        try {
+            double number = Double.parseDouble(value.substring(0, value.length() - 2));
+            return number > 0 && Double.isFinite(number);
+        } catch (NumberFormatException ex) {
+            return false;
+        }
+    }
+
+    public static void saveBaseFontSize(String value) {
+        if (!isValidBaseFontSize(value)) {
+            throw new IllegalArgumentException("Invalid base font size");
+        }
+        NbPreferences.forModule(SettingsProvider.class).put(SETTING_BASE_FONT_SIZE, value);
+    }
+
+    public static String getBaseFontSize() {
+        String value = NbPreferences.forModule(SettingsProvider.class)
+                .get(SETTING_BASE_FONT_SIZE, DEFAULT_BASE_FONT_SIZE);
+        return isValidBaseFontSize(value) ? value : DEFAULT_BASE_FONT_SIZE;
+    }
 
     public static void saveProvidersSettings(JSONAware jsonSettings) {
         NbPreferences.forModule(SettingsProvider.class).put(SETTING_KEY_ALL, jsonSettings.toJSONString());
