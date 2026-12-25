@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.concurrent.Flow;
 import org.slf4j.LoggerFactory;
 import com.crodar.localaiagent.provider.CustomHttpClient.HttpBuilder;
+import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.model.openai.OpenAiChatRequestParameters;
 import dev.langchain4j.service.tool.ToolArgumentsErrorHandler;
 import dev.langchain4j.service.tool.ToolErrorHandlerResult;
@@ -131,7 +132,7 @@ public class LlamaCpp extends Provider {
             params.customParameters(Map.of("timings_per_token", true));
         }
         insertResourceNotice();
-        assistant.chatFlow(prompt, params.build()).subscribe(new Flow.Subscriber<>() {
+        assistant.chatFlow(TextContent.from(prompt), params.build()).subscribe(new Flow.Subscriber<>() {
             @Override
             public void onSubscribe(Flow.Subscription subscription) {
                 lastSubscription = subscription;
