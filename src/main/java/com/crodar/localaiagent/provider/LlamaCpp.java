@@ -39,6 +39,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Objects;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
@@ -63,7 +66,6 @@ public class LlamaCpp extends Provider {
         // Fresh chat memory: the granted-resource notice must be re-inserted
         // for this provider even if another provider already announced it.
         resetResourceNoticeState();
-        this.modelObj = modelObj;
         JSONParser parser = new JSONParser();
         HttpBuilder middleHttpClientBuilder = new HttpBuilder(json -> {
             try {
@@ -100,6 +102,45 @@ public class LlamaCpp extends Provider {
                 .toolExecutionErrorHandler((error, errorContext) -> ToolErrorHandlerResult.text("Tool execution failed."))
                 .toolArgumentsErrorHandler(ToolArgumentsErrorHandler.sendExceptionMessageToLlm())
                 .build();
+    }
+
+    @Override
+    public Long getContextTokenLimit() {
+        Object modelsValue = modelObj.getProvider().get(ProviderOpenAi.PARAMETER_MODELS);
+        if (!(modelsValue instanceof JSONArray)) {
+            return null;
+        }
+        JSONArray models = (JSONArray) modelsValue;
+
+        return ((List<JSONObject>) (List<?>) models).stream()
+                .filter(row -> java.util.Objects.equals(
+                        modelObj.getModelName(),
+                        (row).get(ProviderOpenAi.PARAMETER_NAME)))
+                .findFirst()
+                .<Long>map(row -> parseContextTokenLimit(row.get("c_size")))
+                .orElse(null);
+    }
+
+    private static Long parseContextTokenLimit(Object value) {
+        if (value instanceof Number number) {
+            long limit = number.longValue();
+            if (limit > 0) {
+                return limit;
+            }
+            return null;
+        }
+        if (value instanceof String string) {
+            try {
+                long limit = Long.parseLong(string.trim());
+                if (limit > 0) {
+                    return limit;
+                }
+                return null;
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+        }
+        return null;
     }
 
     @Override

@@ -79,6 +79,7 @@ public final class AgentControlResultRender {
         this.sceneReadyCallback = Objects.requireNonNull(sceneReadyCallback, "sceneReadyCallback");
         host.setLayout(new BorderLayout());
         host.removeAll();
+        jfxPanel.setDoubleBuffered(true);
         host.add(jfxPanel, BorderLayout.CENTER);
         host.revalidate();
         host.repaint();
@@ -141,11 +142,12 @@ public final class AgentControlResultRender {
      * @param thoughtMessage Markdown thought text
      * @param responseMessage Markdown response text
      * @param responseTokens token count
+     * @param contextTokenLimit context token limit, or {@code null} when unavailable
      * @param elapsedSeconds elapsed time in seconds
      * @param autoScroll whether to scroll to the new content
      */
     public void updateUiMessage(String thoughtMessage, String responseMessage,
-            long responseTokens, long elapsedSeconds, boolean autoScroll) {
+            long responseTokens, Long contextTokenLimit, long elapsedSeconds, boolean autoScroll) {
         final int rowId = rowCounter.get();
         if (rowId <= 0 || disposed) {
             return;
@@ -161,6 +163,7 @@ public final class AgentControlResultRender {
                                 userMessages.getOrDefault(rowId, "")),
                         "messageHTML", htmlRender.toHtml(nullToEmpty(responseMessage)),
                         "tokenUsed", formatResponseTokens(responseTokens),
+                        "contextLimit", formatContextLimit(contextTokenLimit),
                         "executeTime", formatResponseTime(elapsedSeconds)));
                 updateHtmlOnFxThread(html, rowId);
 
@@ -242,6 +245,19 @@ public final class AgentControlResultRender {
             return groupDigits(responseTokens / KILOTOKENS) + "k";
         }
         return groupDigits(responseTokens);
+    }
+
+    /**
+     * Formats an optional context limit as a suffix for the token usage.
+     *
+     * @param contextTokenLimit context token limit, or {@code null}
+     * @return slash-prefixed formatted limit, or an empty string
+     */
+    static String formatContextLimit(Long contextTokenLimit) {
+        if (contextTokenLimit == null || contextTokenLimit <= 0) {
+            return "";
+        }
+        return "/" + formatResponseTokens(contextTokenLimit);
     }
 
     /**

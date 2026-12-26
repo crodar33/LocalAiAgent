@@ -510,7 +510,8 @@ public class AgentControlTopComponent extends TopComponent {
                 ? Math.max(0, (System.currentTimeMillis() - responseTime) / 1000L)
                 : 0L;
         resultRender.updateUiMessage(thoughtMessage, responseMessage,
-                aiProvider.getResponseTokens(), elapsedSeconds, jAutoScroll.isSelected());
+                aiProvider.getResponseTokens(), aiProvider.getContextTokenLimit(),
+                elapsedSeconds, jAutoScroll.isSelected());
     }
 
     public void sendUILock() {

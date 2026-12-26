@@ -64,6 +64,15 @@ public abstract class Provider {
     }
 
     /**
+     * Returns the context token limit for the current model, if supported.
+     *
+     * @return context token limit, or {@code null} when unavailable
+     */
+    public Long getContextTokenLimit() {
+        return null;
+    }
+
+    /**
      * @return the tokensPerSecond
      */
     public double getTokensPerSecond() {

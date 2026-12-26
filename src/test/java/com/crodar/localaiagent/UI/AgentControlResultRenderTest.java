@@ -34,6 +34,14 @@ class AgentControlResultRenderTest {
     }
 
     @Test
+    void formatsOptionalContextLimit() {
+        assertEquals("", AgentControlResultRender.formatContextLimit(null));
+        assertEquals("", AgentControlResultRender.formatContextLimit(0L));
+        assertEquals("/256k", AgentControlResultRender.formatContextLimit(262144L));
+        assertEquals("/1k", AgentControlResultRender.formatContextLimit(1024L));
+    }
+
+    @Test
     void formatsDurationsWithoutZeroValuedHourOrMinuteParts() {
         assertEquals("0s", AgentControlResultRender.formatResponseTime(0));
         assertEquals("5s", AgentControlResultRender.formatResponseTime(5));
