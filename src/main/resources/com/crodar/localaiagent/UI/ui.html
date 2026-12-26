@@ -3,6 +3,9 @@
         <title>Agent</title>
         <meta charset="utf-8">
         <style>
+            :root {
+                --baseFontSize: {{baseFontSize}};
+            }
             html, body {
                 margin: 0px;
                 padding: 0px;
@@ -10,7 +13,7 @@
             }
             body {
                 font-family: "DejaVu Sans", "Segoe UI", "Noto Sans Symbols 2", sans-serif;
-                font-size: {{baseFontSize}};
+                font-size: var(--baseFontSize, 14px);
             }
             .aRow {
                 border: 1px solid gray;
