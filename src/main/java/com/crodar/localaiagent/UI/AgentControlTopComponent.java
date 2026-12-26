@@ -15,9 +15,11 @@ import com.crodar.localaiagent.settings.SettingsProvider;
 import java.awt.event.ItemEvent;
 import java.util.List;
 import java.util.Optional;
+import javax.swing.AbstractAction;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListModel;
 import javax.swing.SwingUtilities;
+import javax.swing.undo.UndoManager;
 import javafx.application.Platform;
 import org.netbeans.api.project.Project;
 import org.netbeans.api.settings.ConvertAsProperties;
@@ -44,6 +46,8 @@ import org.openide.windows.TopComponent;
 )
 public class AgentControlTopComponent extends TopComponent {
 
+    private static final int USER_REQUEST_UNDO_LIMIT = 30;
+    private final UndoManager userRequestUndoManager = new UndoManager();
     protected final javax.swing.Timer renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
     protected final AgentControlDnd dnd;
     protected final AgentControlResultRender resultRender;
@@ -65,6 +69,7 @@ public class AgentControlTopComponent extends TopComponent {
 
     public AgentControlTopComponent() {
         initComponents();
+        initUserRequestUndoManager();
         initResourceListBehavior();
         jUserRequest.addMouseWheelListener(this::jUserRequestMouseWheel);
         // The resource registry computes display paths through the project
@@ -100,6 +105,37 @@ public class AgentControlTopComponent extends TopComponent {
         resultRender = new AgentControlResultRender(jPanelWeb, ideActionBridge, dnd::install);
         jFilesPanel.setVisible(false);
         jLinkedProjectTitle.setVisible(false);
+    }
+
+    private void initUserRequestUndoManager() {
+        userRequestUndoManager.setLimit(USER_REQUEST_UNDO_LIMIT);
+        jUserRequest.getDocument().addUndoableEditListener(userRequestUndoManager);
+
+        javax.swing.InputMap inputMap = jUserRequest.getInputMap(
+                javax.swing.JComponent.WHEN_FOCUSED);
+        inputMap.put(javax.swing.KeyStroke.getKeyStroke(
+                java.awt.event.KeyEvent.VK_Z,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK), "undoUserRequest");
+        inputMap.put(javax.swing.KeyStroke.getKeyStroke(
+                java.awt.event.KeyEvent.VK_Y,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK), "redoUserRequest");
+
+        jUserRequest.getActionMap().put("undoUserRequest", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                if (userRequestUndoManager.canUndo()) {
+                    userRequestUndoManager.undo();
+                }
+            }
+        });
+        jUserRequest.getActionMap().put("redoUserRequest", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                if (userRequestUndoManager.canRedo()) {
+                    userRequestUndoManager.redo();
+                }
+            }
+        });
     }
 
     /**
