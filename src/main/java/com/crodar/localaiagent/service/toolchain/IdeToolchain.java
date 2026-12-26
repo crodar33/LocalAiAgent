@@ -15,11 +15,13 @@
  */
 package com.crodar.localaiagent.service.toolchain;
 
+import com.crodar.localaiagent.service.projects.RegisteredProject;
 import com.crodar.localaiagent.service.toolchain.validation.ScanOutcome;
 import com.crodar.localaiagent.service.toolchain.validation.SourceFileTypes;
 import com.crodar.localaiagent.service.toolchain.validation.ValidationService;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
+import org.netbeans.spi.project.ActionProvider;
 import org.openide.filesystems.FileObject;
 
 /**
@@ -38,6 +40,39 @@ import org.openide.filesystems.FileObject;
  * @author Danil
  */
 public class IdeToolchain extends AbstractToolchain {
+
+    private final ProjectBuildService projectBuildService = new ProjectBuildService();
+
+    @Tool("Build a registered NetBeans project using the IDE's standard build action. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used. Returns the build status and at most the last 1 KB of output; absolute paths inside the target project are made relative")
+    public String buildProject(@P("safe project name/prefix returned by listProjects") String projectName) {
+        return build(projectName, ActionProvider.COMMAND_BUILD, "build");
+    }
+
+    @Tool("Clean and build a registered NetBeans project using the IDE's standard clean-and-build action. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used. Returns the build status and at most the last 1 KB of output; absolute paths inside the target project are made relative")
+    public String cleanAndBuildProject(@P("safe project name/prefix returned by listProjects") String projectName) {
+        return build(projectName, ActionProvider.COMMAND_REBUILD, "clean-and-build");
+    }
+
+    private String build(String projectName, String command, String operation) {
+        if (projectRegistry == null || projectName == null || projectName.isBlank()) {
+            return "Project name is empty. Use a safe project name returned by listProjects";
+        }
+        RegisteredProject registeredProject = projectRegistry.findBySafeName(projectName).orElse(null);
+        if (registeredProject == null) {
+            return "Project is not registered. Use a safe project name returned by listProjects";
+        }
+        ProjectBuildService.BuildResult result = projectBuildService.build(registeredProject, command);
+        StringBuilder text = new StringBuilder();
+        text.append("Project: ").append(registeredProject.safeName()).append('\n');
+        text.append("Operation: ").append(operation).append('\n');
+        text.append("Status: ").append(result.status()).append('\n');
+        if (result.error() != null) {
+            text.append("Error: ").append(result.error()).append('\n');
+        }
+        text.append("Output (last 1 KB):\n");
+        text.append(result.outputAvailable() ? result.output() : "Unavailable");
+        return text.toString();
+    }
 
     @Tool("Validate file: check with IDE parser that file contains no code errors. Use it after creating or changing a file to make sure it is valid. Path may be {projectName}/relative/path, main-project-relative or a granted virtual path (/tmp...). Each reported problem contains a character offset range in the file (start-end), not a line number")
     public String validateFile(@P("path to file to validate") String path) {
