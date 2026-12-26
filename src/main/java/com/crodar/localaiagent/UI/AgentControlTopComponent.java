@@ -67,7 +67,6 @@ public class AgentControlTopComponent extends TopComponent {
         initComponents();
         initResourceListBehavior();
         jUserRequest.addMouseWheelListener(this::jUserRequestMouseWheel);
-        jScrollPane2.addMouseWheelListener(this::jUserRequestMouseWheel);
         // The resource registry computes display paths through the project
         // registry (safe-name scheme); wire it once for the whole window.
         resourceRegistry.setProjectRegistry(projectRegistry);
@@ -424,7 +423,11 @@ public class AgentControlTopComponent extends TopComponent {
     }
 
     private void jUserRequestMouseWheel(java.awt.event.MouseWheelEvent evt) {
-        if (evt.isConsumed() || !evt.isControlDown()) {
+        if (evt.isConsumed()) {
+            return;
+        }
+        if (!evt.isControlDown()) {
+            jUserRequest.getParent().dispatchEvent(evt);
             return;
         }
         int rotation = evt.getWheelRotation();
@@ -432,9 +435,6 @@ public class AgentControlTopComponent extends TopComponent {
             return;
         }
         java.awt.Font font = jUserRequest.getFont();
-        if (font == null) {
-            return;
-        }
         float newSize = font.getSize2D() + (rotation < 0 ? 1.0f : -1.0f);
         if (newSize > 0) {
             jUserRequest.setFont(font.deriveFont(newSize));
