@@ -1,15 +1,31 @@
+/*
+ * Copyright 2026 Danil.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.crodar.localaiagent.settings.provider;
 
-import static com.crodar.localaiagent.settings.provider.ProviderLlamaCpp.PROVIDER_NAME;
-import dev.langchain4j.model.catalog.ModelDescription;
+import com.crodar.localaiagent.service.files.MediaCapabilities;
+import java.io.IOException;
 import java.util.Iterator;
 import java.util.UUID;
 import javax.swing.table.DefaultTableModel;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
-import dev.langchain4j.model.openai.OpenAiModelCatalog;
+import org.openide.util.Exceptions;
 
 /**
+ * OpenAI provider settings panel.
  *
  * @author Danil
  */
@@ -22,7 +38,10 @@ public class ProviderOpenAi extends ProviderBase {
     public static final String PARAMETER_NAME = "name";
     public static final String PARAMETER_URL = "url";
     public static final String PARAMETER_MODELS = "models";
+    public static final String PARAMETER_INPUT_MODALITIES = "input_modalities";
+    public static final String PARAMETER_OUTPUT_MODALITIES = "output_modalities";
     public final String uuid;
+    public final int COLUMN_COUNT = 7;
 
     /**
      * Creates new form ProviderOpenAi
@@ -66,7 +85,7 @@ public class ProviderOpenAi extends ProviderBase {
         jApiKey = new javax.swing.JTextField();
         jLabel4 = new javax.swing.JLabel();
         jScrollPane1 = new javax.swing.JScrollPane();
-        jModelsList = new javax.swing.JTable();
+        jModelsList = new ModelTable();
         jButton1 = new javax.swing.JButton();
 
         setLayout(new java.awt.GridBagLayout());
@@ -154,14 +173,16 @@ public class ProviderOpenAi extends ProviderBase {
 
             },
             new String [] {
-                "Name", "Quants", "Price", "ISize", "OSize"
+                "Name", "Quants", "Price", "ISize", "OSize", "Input", "Output"
             }
         ) {
             Class[] types = new Class [] {
-                java.lang.String.class, java.lang.String.class, java.lang.Float.class, java.lang.String.class, java.lang.String.class
+                java.lang.String.class, java.lang.String.class, java.lang.Float.class,
+                java.lang.String.class, java.lang.String.class,
+                Object.class, Object.class
             };
             boolean[] canEdit = new boolean [] {
-                false, false, true, false, false
+                false, false, true, false, false, false, false
             };
 
             public Class getColumnClass(int columnIndex) {
@@ -210,7 +231,7 @@ public class ProviderOpenAi extends ProviderBase {
     private javax.swing.JLabel jLabel2;
     private javax.swing.JLabel jLabel3;
     private javax.swing.JLabel jLabel4;
-    public javax.swing.JTable jModelsList;
+    public ModelTable jModelsList;
     public javax.swing.JLabel jProviderType;
     private javax.swing.JScrollPane jScrollPane1;
     // End of variables declaration//GEN-END:variables
@@ -234,6 +255,7 @@ public class ProviderOpenAi extends ProviderBase {
             modelRow.put("price", tableModel.getValueAt(i, 2));
             modelRow.put("ISize", tableModel.getValueAt(i, 3));
             modelRow.put("OSize", tableModel.getValueAt(i, 4));
+            putCapabilities(modelRow, capabilitiesAt(tableModel, i));
             models.add(modelRow);
         }
         return models;
@@ -255,45 +277,130 @@ public class ProviderOpenAi extends ProviderBase {
         return PROVIDER_NAME;
     }
 
+    /**
+     * Finds a modality column by its header so both provider tables can share
+     * the persistence code.
+     *
+     * @param header column header, either {@code Input} or {@code Output}
+     * @return column index, or {@code -1} when it is absent
+     */
+    protected final int modalityColumn(String header) {
+        DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
+        for (int i = 0; i < tableModel.getColumnCount(); i++) {
+            if (header.equals(tableModel.getColumnName(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Reads capabilities from either modality column of a table row.
+     *
+     * @param tableModel table model
+     * @param row row index
+     * @return capabilities, or {@code null} when the row has no capability value
+     */
+    protected final MediaCapabilities capabilitiesAt(DefaultTableModel tableModel, int row) {
+        int inputColumn = modalityColumn("Input");
+        if (inputColumn >= 0
+                && tableModel.getValueAt(row, inputColumn) instanceof MediaCapabilities capabilities) {
+            return capabilities;
+        }
+        int outputColumn = modalityColumn("Output");
+        if (outputColumn >= 0
+                && tableModel.getValueAt(row, outputColumn) instanceof MediaCapabilities capabilities) {
+            return capabilities;
+        }
+        return null;
+    }
+
+    /**
+     * Writes both raw modality arrays to a saved model row.
+     *
+     * @param modelRow saved model row
+     * @param capabilities capabilities to serialize
+     */
+    protected final void putCapabilities(JSONObject modelRow, MediaCapabilities capabilities) {
+        if (capabilities != null && capabilities.known()) {
+            modelRow.put(PARAMETER_INPUT_MODALITIES, ModelCapabilityService.toJson(capabilities));
+            modelRow.put(PARAMETER_OUTPUT_MODALITIES, ModelCapabilityService.outputToJson(capabilities));
+        }
+    }
+
+    /**
+     * Writes the same capabilities value to the Input and Output table cells;
+     * their renderers select the corresponding modality set.
+     *
+     * @param tableModel table model
+     * @param row row index
+     * @param capabilities capabilities to display
+     */
+    protected final void setCapabilities(
+            DefaultTableModel tableModel, int row, MediaCapabilities capabilities) {
+        int inputColumn = modalityColumn("Input");
+        int outputColumn = modalityColumn("Output");
+        if (inputColumn >= 0) {
+            tableModel.setValueAt(capabilities, row, inputColumn);
+        }
+        if (outputColumn >= 0) {
+            tableModel.setValueAt(capabilities, row, outputColumn);
+        }
+    }
+
     protected void updateModelsList() {
-        System.out.println("Import models click");
         DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
         tableModel.setRowCount(0);
-
         try {
-            OpenAiModelCatalog model = OpenAiModelCatalog.builder()
-                    .baseUrl(jConnectionUrl.getText())
-                    .apiKey(jApiKey.getText())
-                    .build();
-            Iterator<ModelDescription> it;
-            int i = 0;
-            for (it = model.listModels().iterator(); it.hasNext(); i++) {
-                ModelDescription modelDescription = it.next();
-                Object[] newRow = {modelDescription.displayName(), 0, 0, modelDescription.maxInputTokens(), modelDescription.maxOutputTokens()};
+            JSONArray models = new ModelCapabilityService().loadModels(
+                    jConnectionUrl.getText(), jApiKey.getText());
+            for (Object item : models) {
+                if (!(item instanceof JSONObject model)) {
+                    continue;
+                }
+                MediaCapabilities capabilities = ModelCapabilityService.capabilities(model);
+                Object[] newRow = {
+                    model.getOrDefault("id", ""),
+                    0,
+                    0,
+                    inputSize(model),
+                    model.getOrDefault("max_output_tokens", 0),
+                    capabilities,
+                    capabilities
+                };
                 tableModel.addRow(newRow);
             }
-        } catch (RuntimeException e) {
-            System.err.println("Issue with obtaining models " + jConnectionUrl.getText());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            Exceptions.printStackTrace(ex);
+        } catch (IOException | RuntimeException ex) {
+            Exceptions.printStackTrace(ex);
         }
+    }
+
+    private static Object inputSize(JSONObject model) {
+        Object contextSize = model.get("context_length");
+        return contextSize != null ? contextSize : model.getOrDefault("max_input_tokens", 0);
     }
 
     protected void fillTable(JSONObject settings) {
         JSONArray models = (JSONArray) settings.get(PARAMETER_MODELS);
         DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
-        tableModel.setColumnCount(5);
+        tableModel.setColumnCount(this.COLUMN_COUNT);
         if (models == null) {
             tableModel.setRowCount(0);
             return;
         }
         tableModel.setRowCount(models.size());
         int i = 0;
-        for (Iterator it = models.iterator(); it.hasNext(); i++) {
+        for (Iterator<?> it = models.iterator(); it.hasNext(); i++) {
             JSONObject modelRow = (JSONObject) it.next();
             tableModel.setValueAt(modelRow.get(PARAMETER_NAME), i, 0);
             tableModel.setValueAt(modelRow.get("quants"), i, 1);
             tableModel.setValueAt(modelRow.get("price"), i, 2);
             tableModel.setValueAt(modelRow.get("ISize"), i, 3);
             tableModel.setValueAt(modelRow.get("OSize"), i, 4);
+            setCapabilities(tableModel, i, ModelCapabilityService.fromSettings(modelRow));
         }
     }
 }

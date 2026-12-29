@@ -18,7 +18,6 @@ package com.crodar.localaiagent.provider;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.ServiceLoader;
-import java.util.function.Consumer;
 
 /**
  *
@@ -29,12 +28,9 @@ public final class ProviderRegistry {
     private static final Map<String, Class<? extends Provider>> REGISTRY = new HashMap<>();
 
     static {
-        ServiceLoader.load(Provider.class).forEach(new Consumer<Provider>() {
-            @Override
-            public void accept(Provider provider) {
-                var key = provider.getClass().getSimpleName();
-                REGISTRY.put(key, (Class<Provider>) provider.getClass());
-            }
+        ServiceLoader.load(Provider.class).forEach(provider -> {
+            var key = provider.getClass().getSimpleName();
+            REGISTRY.put(key, (Class<Provider>) provider.getClass());
         });
     }
 

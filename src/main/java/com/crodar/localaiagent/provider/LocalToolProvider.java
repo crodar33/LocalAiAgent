@@ -15,6 +15,7 @@
  */
 package com.crodar.localaiagent.provider;
 
+import com.crodar.localaiagent.service.files.MediaCapabilities;
 import com.crodar.localaiagent.service.projects.ProjectRegistry;
 import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.service.toolchain.AbstractToolchain;
@@ -34,6 +35,8 @@ import dev.langchain4j.service.tool.ToolProviderResult;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Provides the agent toolchain tools (read/write/operate/validate/project) to
@@ -51,13 +54,15 @@ public class LocalToolProvider implements ToolProvider {
     private final List<AbstractToolchain> toolList;
     private ResourceRegistry resourceRegistry;
     private ProjectRegistry projectRegistry;
+    private Supplier<MediaCapabilities> capabilitiesSupplier = MediaCapabilities::unknown;
+    private final MediaResultRegistry mediaResultRegistry = new MediaResultRegistry();
 
     public LocalToolProvider() {
         this(null, null);
     }
 
     /**
-     * @param resourceRegistry shared registry of user-granted resources;
+     * @param resourceRegistry shared registry of user-granted virtual resources;
      *                         a private registry is created when null
      * @param projectRegistry  shared registry of available projects; null
      *                         means no projects are available
@@ -71,6 +76,7 @@ public class LocalToolProvider implements ToolProvider {
             toolchain.setResourceRegistry(this.resourceRegistry);
             toolchain.setProjectRegistry(this.projectRegistry);
         });
+        setCapabilitiesSupplier(capabilitiesSupplier);
     }
 
     /**
@@ -85,6 +91,10 @@ public class LocalToolProvider implements ToolProvider {
      */
     public ProjectRegistry getProjectRegistry() {
         return projectRegistry;
+    }
+
+    MediaResultRegistry getMediaResultRegistry() {
+        return mediaResultRegistry;
     }
 
     /**
@@ -103,13 +113,28 @@ public class LocalToolProvider implements ToolProvider {
 
     /**
      * Replaces the project registry and propagates it to all toolchains, so
-     * the project list stays consistent with path resolution.
+     * projects stay consistent with path resolution.
      *
      * @param projectRegistry registry to use; null clears the project list
      */
     public void setProjectRegistry(ProjectRegistry projectRegistry) {
         this.projectRegistry = projectRegistry;
         toolList.forEach(toolchain -> toolchain.setProjectRegistry(projectRegistry));
+    }
+
+    /**
+     * Sets the supplier used by media tools to check the current model.
+     *
+     * @param capabilitiesSupplier capability supplier; null means unknown
+     */
+    public void setCapabilitiesSupplier(Supplier<MediaCapabilities> capabilitiesSupplier) {
+        this.capabilitiesSupplier = capabilitiesSupplier == null
+                ? MediaCapabilities::unknown : capabilitiesSupplier;
+        for (AbstractToolchain toolchain : toolList) {
+            if (toolchain instanceof ReadToolchain readToolchain) {
+                readToolchain.setCapabilitiesSupplier(this.capabilitiesSupplier);
+            }
+        }
     }
 
     /**
@@ -145,10 +170,17 @@ public class LocalToolProvider implements ToolProvider {
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Method wasn't found: " + toolName));
 
+            if (toolchain instanceof ReadToolchain readToolchain && isMediaTool(toolName)) {
+                return new MediaToolExecutor(readToolchain, toolName, mediaResultRegistry);
+            }
             return new DefaultToolExecutor(toolchain, method);
         } catch (SecurityException e) {
             throw new RuntimeException("Unable create executor for tool: " + toolName, e);
         }
+    }
+
+    private static boolean isMediaTool(String toolName) {
+        return Set.of("readImage", "readDocument", "readAudio", "readVideo").contains(toolName);
     }
 
     @Override

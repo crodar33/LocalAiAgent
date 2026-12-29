@@ -17,14 +17,19 @@ package com.crodar.localaiagent.provider;
 
 import com.crodar.localaiagent.UI.StatusIndicatorBase;
 import com.crodar.localaiagent.service.Assistant;
-import dev.langchain4j.data.message.UserMessage;
+import com.crodar.localaiagent.service.files.MediaCapabilities;
 import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.service.resources.GrantedResource;
 import com.crodar.localaiagent.service.projects.ProjectRegistry;
 import com.crodar.localaiagent.service.projects.RegisteredProject;
 import com.crodar.localaiagent.settings.AIModelLink;
+import com.crodar.localaiagent.settings.provider.ModelCapabilityService;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.data.message.ImageContent;
+import dev.langchain4j.data.message.PdfFileContent;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
+import dev.langchain4j.service.AiServiceStreamingEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Flow;
@@ -86,6 +91,7 @@ public abstract class Provider {
     protected ResourceRegistry resourceRegistry;
     protected ProjectRegistry projectRegistry;
     protected Assistant assistant;
+    protected AIModelLink modelObj;
     protected final StringBuilder thoughtBuffer = new StringBuilder();
     protected final StringBuilder responseBuffer = new StringBuilder();
     protected final Object bufferLock = new Object();
@@ -113,6 +119,16 @@ public abstract class Provider {
      * @param callback  UI callbacks
      */
     abstract public void request(String prompt, UIUpdate callback);
+
+    /**
+     * Returns capabilities saved in the selected model settings. Missing or
+     * malformed settings produce unknown capabilities and fail closed for media.
+     *
+     * @return saved model input capabilities
+     */
+    public MediaCapabilities getMediaCapabilities() {
+        return ModelCapabilityService.fromSettings(modelObj);
+    }
 
     /**
      * Inserts the state-change notice into the chat history right before the
@@ -164,8 +180,7 @@ public abstract class Provider {
         }
         notice.append('\n').append("Available projects:");
         List<RegisteredProject> projects = projectRegistry == null
-                ? List.of()
-                : projectRegistry.projects();
+                ? List.of() : projectRegistry.projects();
         if (projects.isEmpty()) {
             notice.append(" none");
         } else {
@@ -181,8 +196,7 @@ public abstract class Provider {
         }
         notice.append('\n').append("Granted resources:");
         List<GrantedResource> granted = resourceRegistry == null
-                ? List.of()
-                : resourceRegistry.grantedResources();
+                ? List.of() : resourceRegistry.grantedResources();
         if (granted.isEmpty()) {
             notice.append(" none");
         } else {
@@ -198,7 +212,7 @@ public abstract class Provider {
     /**
      * Resets the notice-delivered state: a freshly initialized provider has a
      * fresh chat memory, so it must receive the notice again even if another
-     * provider already announced the grants. Call from provider init.
+     * provider already announced it. Call from provider init.
      */
     protected void resetResourceNoticeState() {
         if (resourceRegistry != null) {
@@ -230,8 +244,28 @@ public abstract class Provider {
         if (toolProvider == null) {
             toolProvider = new LocalToolProvider(resourceRegistry, projectRegistry);
         }
+        toolProvider.setCapabilitiesSupplier(this::getMediaCapabilities);
         return toolProvider;
     }
+
+    /**
+     * Converts a typed media result into a separate multimodal user message
+     * before the next model request. The text-only tool result contains only
+     * a placeholder, never media bytes.
+     */
+    protected void handleMediaToolResult(AiServiceStreamingEvent.AfterToolExecutionEvent event) {
+        if (event == null || toolProvider == null || chatMemory == null) {
+            return;
+        }
+        String requestId = event.toolExecution().request().id();
+        Object content = toolProvider.getMediaResultRegistry().remove(requestId);
+        if (content instanceof ImageContent image) {
+            chatMemory.add(UserMessage.from(image));
+        } else if (content instanceof PdfFileContent pdf) {
+            chatMemory.add(UserMessage.from(pdf));
+        }
+    }
+
 
     /**
      * Injects the shared registry of user-granted resources: the registry is

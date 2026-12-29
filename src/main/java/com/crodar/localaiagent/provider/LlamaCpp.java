@@ -57,7 +57,6 @@ public class LlamaCpp extends Provider {
     protected String reasoningEffort;
     protected Long reasoningBudgetTokens;
     protected StatusIndecator statusIndecator;
-    protected AIModelLink modelObj;
     protected final javax.swing.Timer statusCheck = new javax.swing.Timer(500, e -> updateStatus());
 
     @Override
@@ -206,6 +205,9 @@ public class LlamaCpp extends Provider {
                             thoughtBuffer.append(callArguments);
                             thoughtBuffer.append("`\n\r\n\r");
                         }
+                    }
+                    case AiServiceStreamingEvent.AfterToolExecutionEvent after -> {
+                        handleMediaToolResult(after);
                     }
                     case AiServiceStreamingEvent.FinalResponseEvent finalMessage -> {
                         synchronized (bufferLock) {

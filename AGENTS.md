@@ -23,10 +23,8 @@ project operations).
   `Bundle_XX.properties` files and translated UI strings).
 - If you find non-English comments or strings in code, translate them to
   English as part of the change. Non-English text in translation files is
-  acceptable — do not "fix" it.
-  the codebase (including Bundle.properties, HTML templates, and pom.xml).
-- If you find non-English comments or strings while editing a file, translate
-  them to English as part of the change.
+  acceptable — do not "fix" it. This policy applies to code, HTML templates,
+  and pom.xml.
 
 ## Build and Run Commands
 
@@ -77,10 +75,11 @@ Package layout under `com.crodar.localaiagent`:
 | `action` | NetBeans actions (e.g. `NewAgent`) |
 | `provider` | LLM providers (`Provider` abstract base, `OpenAi`, `LlamaCpp`), `ProviderRegistry`, `LocalToolProvider` (langchain4j tools), custom HTTP client |
 | `service` | `Assistant` (langchain4j AiServices), rendering (`HtmlRender`, `HtmlModifer`), editor tab glue |
-| `service.toolchain` | Agent-operable project tools: `ReadToolchain`, `WriteUpdateToolchain`, `OperationalToolchain`, `IdeToolchain`, `ProjectToolchain` (base: `AbstractToolchain`)
-| `service.projects` | `ProjectRegistry`, `RegisteredProject`, `ProjectResource`: the list of projects available to the agent (safe names, main project, change notices)
-| `service.resources` | `ResourceRegistry`, `GrantedResource`, `Resource`: user-granted virtual resources, display paths and revocation API
+| `service.toolchain` | Agent-operable project tools: `ReadToolchain`, `WriteUpdateToolchain`, `OperationalToolchain`, `IdeToolchain`, `ProjectToolchain` (base: `AbstractToolchain`) |
+| `service.projects` | `ProjectRegistry`, `RegisteredProject`, `ProjectResource`: the list of projects available to the agent (safe names, main project, change notices) |
+| `service.resources` | `ResourceRegistry`, `GrantedResource`, `Resource`: user-granted virtual resources, display paths and revocation API |
 | `settings` | Options API panels (`BaseSettingsPanel`, `ProvidersPanel`, `FileFilterPanel` + `.form` files), `SettingsProvider` static config facade |
+| `settings.provider` | Provider settings panels and model import/capability persistence (`ProviderOpenAi`, `ProviderLlamaCpp`, `ModelCapabilityService`, `ModelTable`) |
 
 ## Architecture Notes
 
@@ -93,6 +92,10 @@ Package layout under `com.crodar.localaiagent`:
   `src/main/resources/META-INF/services/com.crodar.localaiagent.provider.Provider`
   and give it a no-arg constructor (it is instantiated reflectively by
   `ProviderRegistry.build(String key)`, keyed by simple class name).
+- Runtime providers do **not** discover media capabilities over HTTP. They read
+  the selected model's saved `input_modalities` through
+  `settings.provider.ModelCapabilityService`; missing or malformed settings
+  produce unknown capabilities and fail closed for media.
 
 ### Toolchain (agent tools)
 - An agent window works with a **list of projects**, not a single active
@@ -124,6 +127,17 @@ Package layout under `com.crodar.localaiagent`:
 - Revocation (grants and projects) is user-initiated via the top component's
   public API; every change bumps a version counter so providers announce the
   state change into chat history (revoked access + new available state).
+- Resource access changes are announced as a separate text-only `UserMessage`
+  inserted into chat history before the next user request. The notice lists
+  available and revoked resources only; it must not inline file contents.
+  Granting access does not attach resources automatically: the agent decides
+  which resources to read and uses the appropriate read tool.
+- Text read tools must reject non-text files before UTF-8 decoding. Binary and
+  media contents must never be returned through text tools.
+- Image and PDF readers create typed multimodal `ToolExecutionResult` payloads
+  (`ImageContent` and `PdfFileContent`). DOC, DOCX, ODT, and RTF return explicit
+  unsupported metadata because this transport has no generic `DocumentContent`.
+- `ToolExecutor` in langchain4j 1.24.1 is text-only. `MediaResultRegistry` and the providers' `AfterToolExecutionEvent` adapter deliver typed payloads as separate multimodal `UserMessage` instances; never stringify media payloads. Audio/video readers remain explicit stubs.
 - After changing filter semantics, remember `reloadFileFilters()` re-reads
   settings from `SettingsProvider`.
 
@@ -137,11 +151,27 @@ Package layout under `com.crodar.localaiagent`:
 - `.form` files are NetBeans GUI Builder forms paired with their `.java`
   classes. Edit both consistently; keep field names in sync, and avoid
   reformatting `.form` XML gratuitously.
+- Provider model tables use `ModelTable`. Its `Input` and `Output` columns
+  display UI symbols only; record `toString()` values are never rendered. Each
+  cell tooltip lists the corresponding raw modality array. Both columns are
+  not manually editable.
 
 ### Settings
 - Options panels follow the NetBeans pattern: `XxxPanel` (Swing GUI) +
   `XxxOptionsPanelController` (OptionController). `SettingsProvider` is the
   static facade for reading/writing configuration.
+- Model metadata and media capabilities are imported only by the **Import
+  models** action in `settings.provider`. The raw `architecture.input_modalities`
+  and `architecture.output_modalities` arrays are saved as each model row's
+  `input_modalities` and `output_modalities` JSON arrays.
+- UI symbols are derived only for display in both Input and Output columns:
+  text `▤`, image `◉◉`, video `►`, audio `♪`, and document/PDF `🗎`.
+  Output modalities are informational and do not change runtime input media
+  checks. Missing or empty modalities produce a blank cell and no capabilities
+  tooltip.
+- There is intentionally no live refresh of an already open agent window after
+  applying settings. Reopen the agent window to load the updated model list and
+  capabilities.
 - UI strings belong in the matching `Bundle.properties`
   (`OpenIDE-Module-Localizing-Bundle` / `Bundle.properties` mechanism), not
   hardcoded in Java.
@@ -162,9 +192,12 @@ Package layout under `com.crodar.localaiagent`:
 
 ## Testing
 
-- JUnit 5 + Mockito (`mockito-inline`, supports static mocking). Test scope only.
+- JUnit 5 + Mockito (`mockito-core`, with the inline mock maker supporting
+  static mocking). Test scope only.
 - Tag long-running/manual tests with the `manual` group so they stay excluded
   from the default `./mvnw test` run.
+- Capability tests must cover response parsing, saved-settings round trips,
+  UI symbol formatting, raw-modality tooltips, and fail-closed behavior.
 
 ## Things to Avoid
 
@@ -172,7 +205,8 @@ Package layout under `com.crodar.localaiagent`:
   without being asked.
 - Do not change `openide.version`, the NetBeans module manifest requirements,
   or the `publicPackages` (`javafx.**`) in `pom.xml` casually; these affect
-- Never introduce non-English text outside of translation resources (see Language Policy above).
+  module dependencies and IDE compatibility.
 - Do not bypass `ProviderRegistry`/`ServiceLoader` to hardcode provider
   selection.
-- Never introduce non-English text anywhere (see Language Policy above).
+- Do not add runtime model-capability HTTP discovery or a runtime capability
+  cache; the settings import is the only discovery path.

@@ -11,6 +11,24 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-resources-plugin</artifactId>
                 <version>3.3.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-netbeans-userdir</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <!-- copy javafx and jsobject to test env after clean -->
+                            <outputDirectory>${project.build.directory}/userdir</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/assets/userdir</directory>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.netbeans.utilities</groupId>
@@ -258,6 +276,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.parameters>true</maven.compiler.parameters>
         <excluded.groups>manual</excluded.groups>
         <javafx.version>23.0.2</javafx.version>
         <langchain4j.version>1.24.1</langchain4j.version>

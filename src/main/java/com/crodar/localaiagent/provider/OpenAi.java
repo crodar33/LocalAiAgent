@@ -50,6 +50,7 @@ public class OpenAi extends Provider {
     public void init(AIModelLink modelObj) {
         // Fresh chat memory: the granted-resource notice must be re-inserted
         // for this provider even if another provider already announced it.
+        this.modelObj = modelObj;
         resetResourceNoticeState();
 
         JSONParser parser = new JSONParser();
@@ -132,6 +133,9 @@ public class OpenAi extends Provider {
                             thoughtBuffer.append(callArguments);
                             thoughtBuffer.append("`\n\r\n\r");
                         }
+                    }
+                    case AiServiceStreamingEvent.AfterToolExecutionEvent after -> {
+                        handleMediaToolResult(after);
                     }
                     case AiServiceStreamingEvent.FinalResponseEvent finalMessage -> {
                         synchronized (bufferLock) {

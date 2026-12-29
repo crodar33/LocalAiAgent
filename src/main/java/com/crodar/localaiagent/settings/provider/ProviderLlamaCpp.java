@@ -17,32 +17,26 @@ package com.crodar.localaiagent.settings.provider;
 
 import static com.crodar.localaiagent.settings.provider.ProviderOpenAi.PARAMETER_MODELS;
 import static com.crodar.localaiagent.settings.provider.ProviderOpenAi.PARAMETER_NAME;
+import com.crodar.localaiagent.service.files.MediaCapabilities;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.Iterator;
-import java.util.stream.IntStream;
 import javax.swing.table.DefaultTableModel;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
 import org.openide.util.Exceptions;
 
 /**
+ * llama.cpp provider settings panel.
  *
  * @author Danil
  */
 public class ProviderLlamaCpp extends ProviderOpenAi {
 
     public static final String PROVIDER_NAME = "LlamaCpp";
+    public final int COLUMN_COUNT = 5;
 
     public ProviderLlamaCpp() {
         super();
-
     }
 
     public ProviderLlamaCpp(JSONObject settings) {
@@ -53,13 +47,14 @@ public class ProviderLlamaCpp extends ProviderOpenAi {
         jModelsList.setModel(new javax.swing.table.DefaultTableModel(
                 new Object[][]{},
                 new String[]{
-                    "Name", "Quants", "Context size",}
+                    "Name", "Quants", "Context size", "Input", "Output"}
         ) {
             Class[] types = new Class[]{
-                java.lang.String.class, java.lang.String.class, java.lang.Float.class, java.lang.String.class, java.lang.String.class
+                java.lang.String.class, java.lang.String.class, java.lang.Float.class,
+                Object.class, Object.class
             };
             boolean[] canEdit = new boolean[]{
-                false, false, false
+                false, false, false, false, false
             };
 
             public Class getColumnClass(int columnIndex) {
@@ -82,44 +77,55 @@ public class ProviderLlamaCpp extends ProviderOpenAi {
         DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
         tableModel.setRowCount(0);
         try {
-            URI uri = URI.create(jConnectionUrl.getText().trim().replaceAll("/+$", ""));
-
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
-                    .build();
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(uri.toURL() + "/v1/models"))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Accept-Encoding", "gzip")
-                    .GET()
-                    .build();
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() != 200) {
-                return;
-            }
-            JSONObject root = (JSONObject) new JSONParser().parse(response.body());
-            JSONArray data = (JSONArray) root.get("data");
-            if (data == null) {
-                return;
-            }
-            for (Object item : data) {
-                JSONObject model = (JSONObject) item;
-                JSONObject status = (JSONObject) model.get("status");
-                JSONArray args = (JSONArray) status.get("args");
-                int ctx = IntStream.range(0, args.size())
-                        .filter(i -> "--ctx-size".equals(args.get(i)))
-                        .mapToObj(i -> Integer.valueOf((String) args.get(i + 1)))
-                        .findFirst()
-                        .orElse(((Number) model.get("context_length")).intValue());
-                Object[] newRow = {model.getOrDefault("id", ""), 0, ctx};
+            JSONArray models = new ModelCapabilityService().loadModels(
+                    jConnectionUrl.getText(), jApiKey.getText());
+            for (Object item : models) {
+                if (!(item instanceof JSONObject model)) {
+                    continue;
+                }
+                MediaCapabilities capabilities = ModelCapabilityService.capabilities(model);
+                Object[] newRow = {
+                    model.getOrDefault("id", ""),
+                    0,
+                    contextSize(model),
+                    capabilities,
+                    capabilities
+                };
                 tableModel.addRow(newRow);
             }
-
-        } catch (InterruptedException | ParseException | IOException ex) {
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            Exceptions.printStackTrace(ex);
+        } catch (IOException | RuntimeException ex) {
             Exceptions.printStackTrace(ex);
         }
+    }
+
+    private static int contextSize(JSONObject model) {
+        if (model.get("status") instanceof JSONObject status
+                && status.get("args") instanceof JSONArray args) {
+            for (int i = 0; i + 1 < args.size(); i++) {
+                if ("--ctx-size".equals(args.get(i))) {
+                    try {
+                        return Integer.parseInt(args.get(i + 1).toString());
+                    } catch (NumberFormatException ex) {
+                        break;
+                    }
+                }
+            }
+        }
+        Object context = model.get("context_length");
+        if (context instanceof Number number) {
+            return number.intValue();
+        }
+        if (context != null) {
+            try {
+                return Integer.parseInt(context.toString());
+            } catch (NumberFormatException ex) {
+                return 0;
+            }
+        }
+        return 0;
     }
 
     @Override
@@ -127,18 +133,19 @@ public class ProviderLlamaCpp extends ProviderOpenAi {
         updateHead();
         JSONArray models = (JSONArray) settings.get(PARAMETER_MODELS);
         DefaultTableModel tableModel = (DefaultTableModel) jModelsList.getModel();
-        tableModel.setColumnCount(3);
+        tableModel.setColumnCount(this.COLUMN_COUNT);
         if (models == null) {
             tableModel.setRowCount(0);
             return;
         }
         tableModel.setRowCount(models.size());
         int i = 0;
-        for (Iterator it = models.iterator(); it.hasNext(); i++) {
+        for (Iterator<?> it = models.iterator(); it.hasNext(); i++) {
             JSONObject modelRow = (JSONObject) it.next();
             tableModel.setValueAt(modelRow.get(PARAMETER_NAME), i, 0);
             tableModel.setValueAt(modelRow.get("quants"), i, 1);
             tableModel.setValueAt(modelRow.get("c_size"), i, 2);
+            setCapabilities(tableModel, i, ModelCapabilityService.fromSettings(modelRow));
         }
     }
 
@@ -151,6 +158,7 @@ public class ProviderLlamaCpp extends ProviderOpenAi {
             modelRow.put(PARAMETER_NAME, tableModel.getValueAt(i, 0));
             modelRow.put("quants", tableModel.getValueAt(i, 1));
             modelRow.put("c_size", tableModel.getValueAt(i, 2));
+            putCapabilities(modelRow, capabilitiesAt(tableModel, i));
             models.add(modelRow);
         }
         return models;
