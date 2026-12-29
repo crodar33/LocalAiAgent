@@ -1,5 +1,6 @@
 package com.crodar.localaiagent.settings;
 
+import com.crodar.localaiagent.service.sound.SoundNotificationPlayer;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -27,6 +28,11 @@ public final class SettingsProvider {
     public static final String SETTING_DEFAULT_JSON = "[]";
     public static final String SETTING_BASE_FONT_SIZE = "LocalAIAgent_base_font_size";
     public static final String DEFAULT_BASE_FONT_SIZE = "14px";
+    public static final String SETTING_SOUND_NOTIFICATION_ENABLED = "LocalAIAgent_sound_notification_enabled";
+    public static final String SETTING_SOUND_VARIANT = "LocalAIAgent_sound_variant";
+    public static final String SETTING_CUSTOM_SOUND_PATH = "LocalAIAgent_custom_sound_path";
+    public static final boolean DEFAULT_SOUND_NOTIFICATION_ENABLED = false;
+    public static final String DEFAULT_SOUND_VARIANT = "Sound1";
     private static final java.util.regex.Pattern BASE_FONT_SIZE_PATTERN =
             java.util.regex.Pattern.compile("^(?:\\d+(?:\\.\\d+)?|\\.\\d+)(px|pt)$");
 
@@ -53,6 +59,38 @@ public final class SettingsProvider {
         String value = NbPreferences.forModule(SettingsProvider.class)
                 .get(SETTING_BASE_FONT_SIZE, DEFAULT_BASE_FONT_SIZE);
         return isValidBaseFontSize(value) ? value : DEFAULT_BASE_FONT_SIZE;
+    }
+
+    public static void saveSoundNotificationEnabled(boolean enabled) {
+        NbPreferences.forModule(SettingsProvider.class)
+                .putBoolean(SETTING_SOUND_NOTIFICATION_ENABLED, enabled);
+    }
+
+    public static boolean isSoundNotificationEnabled() {
+        return NbPreferences.forModule(SettingsProvider.class)
+                .getBoolean(SETTING_SOUND_NOTIFICATION_ENABLED, DEFAULT_SOUND_NOTIFICATION_ENABLED);
+    }
+
+    public static void saveSoundVariant(String variant) {
+        if (!SoundNotificationPlayer.isPreset(variant)) {
+            throw new IllegalArgumentException("Invalid sound preset");
+        }
+        NbPreferences.forModule(SettingsProvider.class).put(SETTING_SOUND_VARIANT, variant);
+    }
+
+    public static String getSoundVariant() {
+        String value = NbPreferences.forModule(SettingsProvider.class)
+                .get(SETTING_SOUND_VARIANT, DEFAULT_SOUND_VARIANT);
+        return SoundNotificationPlayer.isPreset(value) ? value : DEFAULT_SOUND_VARIANT;
+    }
+
+    public static void saveCustomSoundPath(String value) {
+        NbPreferences.forModule(SettingsProvider.class).put(SETTING_CUSTOM_SOUND_PATH,
+                value == null ? "" : value.trim());
+    }
+
+    public static String getCustomSoundPath() {
+        return NbPreferences.forModule(SettingsProvider.class).get(SETTING_CUSTOM_SOUND_PATH, "");
     }
 
     public static void saveProvidersSettings(JSONAware jsonSettings) {

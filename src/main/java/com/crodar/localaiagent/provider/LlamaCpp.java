@@ -239,12 +239,12 @@ public class LlamaCpp extends Provider {
             public void onError(Throwable throwable) {
                 throwable.printStackTrace();
                 callback.setErrorMessage(throwable.getMessage());
-                callback.senUIUnLock();
+                callback.sendUIUnLock();
             }
 
             @Override
             public void onComplete() {
-                callback.senUIUnLock();
+                callback.sendUIUnLock();
             }
         });
 

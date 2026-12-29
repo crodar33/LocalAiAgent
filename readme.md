@@ -8,7 +8,7 @@ Module for use AI agent in NetBeans
 
 ## Features
 
-- [ ] Different AI provider
+- [X] Different AI provider
 - [x] Pretty result output
 - [x] Wrapped resource list with automatic row-height updates
 - [ ] Netbeans toolchain (dev in progress)
@@ -16,6 +16,7 @@ Module for use AI agent in NetBeans
 - [x] Multi-project agent (project list, per-project paths, revocation)
 - [x] Improved drag-and-drop project/resource detection
 - [x] Multimodal image and PDF input for capable models
+- [x] Sound notification on agent completion
 - [ ] Voice input
 - [ ] Preconfigured profiles for develop
 - [ ] Sub agents run

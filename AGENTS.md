@@ -210,3 +210,35 @@ Package layout under `com.crodar.localaiagent`:
   selection.
 - Do not add runtime model-capability HTTP discovery or a runtime capability
   cache; the settings import is the only discovery path.
+
+## Sound notifications and agent termination
+
+- Sound notifications are disabled by default. The default preset is `Sound1`;
+  `Sound1`, `Sound2`, and `Sound3` map to `sound1.wav`, `sound2.wav`, and
+  `sound3.wav`, respectively.
+- Bundled sounds live under
+  `src/main/resources/com/crodar/localaiagent/sounds/` so Maven includes them
+  in the module archive. Keep the root `resourses/` directory for its existing
+  icons.
+- Settings previews use the values currently shown in `BaseSettingsPanel`.
+  Completion notifications use saved `SettingsProvider` values. A non-blank
+  custom path takes precedence over the preset.
+- Custom sound paths are OS-native paths. Expand a leading current-user `~`
+  path using `user.home`; do not add a file chooser. Windows drive paths and
+  relative paths remain supported by `java.nio.file.Path`.
+- Play WAV files asynchronously with `javax.sound.sampled`; audio failures
+  must not interrupt agent completion or settings persistence.
+- Manual termination must cancel the provider subscription through
+  `aiProvider.stopCommunication()` and restore the UI without playing a
+  completion sound. Do not add separate HTTP, tool, or timer cancellation
+  logic unless the provider subscription contract requires it.
+- Within this sound-notification change, correct the sound setting identifier
+  and the `sendUIUnLock` callback spelling, including `.form` and bundle keys.
+  Do not perform an unrelated repository-wide typo cleanup.
+- IDE clean-and-build may not execute Maven `testCompile` or the full `install` lifecycle. Use the Maven wrapper `install` command for final verification, especially after renaming public callbacks or interfaces.
+- If a custom sound cannot be decoded or played during agent completion
+  (including unsupported formats, missing files, or unavailable audio lines),
+  playback must fall back to the currently selected preset so completion does
+  not remain silent. Settings previews must not use this fallback: they attempt
+  only the custom sound. A fallback failure must not propagate to the UI.
+- Completion sound is requested before `stopRendering()` cancels the provider subscription. A synchronous playback-setup failure falls back to `Sound1` and must not prevent UI cleanup.

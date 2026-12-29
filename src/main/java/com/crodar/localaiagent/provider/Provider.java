@@ -104,7 +104,7 @@ public abstract class Provider {
 
     public interface UIUpdate {
 
-        void senUIUnLock();
+        void sendUIUnLock();
 
         void setErrorMessage(String message);
     }

@@ -1,5 +1,6 @@
 package com.crodar.localaiagent.settings;
 
+import com.crodar.localaiagent.service.sound.SoundNotificationPlayer;
 import javax.swing.DefaultComboBoxModel;
 
 final class BaseSettingsPanel extends javax.swing.JPanel {
@@ -27,6 +28,26 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
                 controller.changed();
             }
         });
+        jEnableSoundNotification.addActionListener(event -> controller.changed());
+        jSoundVariant.addActionListener(event -> controller.changed());
+        jCustomSoundPath.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                controller.changed();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                controller.changed();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                controller.changed();
+            }
+        });
+        jPlayPresetButton.addActionListener(this::jPlayPresetButtonActionPerformed);
+        jPlayCustomButton.addActionListener(this::jPlayCustomButtonActionPerformed);
         updateAvailableList();
     }
 
@@ -48,6 +69,14 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
         jPanel2 = new javax.swing.JPanel();
         jLabel3 = new javax.swing.JLabel();
         jBaseFontSize = new javax.swing.JFormattedTextField();
+        jPanel3 = new javax.swing.JPanel();
+        jLabel4 = new javax.swing.JLabel();
+        jEnableSoundNotification = new javax.swing.JCheckBox();
+        jSoundVariant = new javax.swing.JComboBox<>();
+        jLabel5 = new javax.swing.JLabel();
+        jCustomSoundPath = new javax.swing.JTextField();
+        jPlayPresetButton = new javax.swing.JButton();
+        jPlayCustomButton = new javax.swing.JButton();
 
         setLayout(new java.awt.GridBagLayout());
 
@@ -140,7 +169,7 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
                 .addContainerGap()
                 .addComponent(jLabel3)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jBaseFontSize)
+                .addComponent(jBaseFontSize, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap())
         );
 
@@ -150,6 +179,71 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
         gridBagConstraints.fill = java.awt.GridBagConstraints.VERTICAL;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
         add(jPanel2, gridBagConstraints);
+
+        jPanel3.setLayout(new java.awt.GridBagLayout());
+
+        org.openide.awt.Mnemonics.setLocalizedText(jLabel4, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jLabel4.text")); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 0;
+        gridBagConstraints.gridwidth = 3;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        gridBagConstraints.insets = new java.awt.Insets(6, 6, 0, 0);
+        jPanel3.add(jLabel4, gridBagConstraints);
+
+        org.openide.awt.Mnemonics.setLocalizedText(jEnableSoundNotification, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jEnableSoundNotification.text")); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 1;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        gridBagConstraints.insets = new java.awt.Insets(7, 6, 0, 0);
+        jPanel3.add(jEnableSoundNotification, gridBagConstraints);
+
+        jSoundVariant.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Sound1", "Sound2", "Sound3" }));
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 1;
+        gridBagConstraints.gridy = 1;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        gridBagConstraints.insets = new java.awt.Insets(6, 6, 0, 6);
+        jPanel3.add(jSoundVariant, gridBagConstraints);
+
+        org.openide.awt.Mnemonics.setLocalizedText(jLabel5, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jLabel5.text")); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 2;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        gridBagConstraints.insets = new java.awt.Insets(10, 6, 0, 0);
+        jPanel3.add(jLabel5, gridBagConstraints);
+
+        jCustomSoundPath.setText(org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jCustomSoundPath.text")); // NOI18N
+        jCustomSoundPath.setToolTipText(org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jCustomSoundPath.toolTipText")); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 1;
+        gridBagConstraints.gridy = 2;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        gridBagConstraints.insets = new java.awt.Insets(7, 6, 6, 0);
+        jPanel3.add(jCustomSoundPath, gridBagConstraints);
+
+        org.openide.awt.Mnemonics.setLocalizedText(jPlayPresetButton, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jPlayPresetButton.text")); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 2;
+        gridBagConstraints.gridy = 1;
+        jPanel3.add(jPlayPresetButton, gridBagConstraints);
+
+        org.openide.awt.Mnemonics.setLocalizedText(jPlayCustomButton, org.openide.util.NbBundle.getMessage(BaseSettingsPanel.class, "BaseSettingsPanel.jPlayCustomButton.text")); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 2;
+        gridBagConstraints.gridy = 2;
+        jPanel3.add(jPlayCustomButton, gridBagConstraints);
+
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 2;
+        gridBagConstraints.gridy = 2;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.VERTICAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.NORTHWEST;
+        add(jPanel3, gridBagConstraints);
     }// </editor-fold>//GEN-END:initComponents
 
     private void jUpdateListActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jUpdateListActionPerformed
@@ -159,6 +253,9 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
     void load() {
         jSystemMessage.setText(SettingsProvider.getSystemMessage());
         jBaseFontSize.setText(SettingsProvider.getBaseFontSize());
+        jEnableSoundNotification.setSelected(SettingsProvider.isSoundNotificationEnabled());
+        jSoundVariant.setSelectedItem(SettingsProvider.getSoundVariant());
+        jCustomSoundPath.setText(SettingsProvider.getCustomSoundPath());
     }
 
     void store() {
@@ -170,6 +267,22 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
             SettingsProvider.saveDefaultModel((AIModelLink) jDefaultModel.getSelectedItem());
         }
         SettingsProvider.saveBaseFontSize(jBaseFontSize.getText().trim());
+        SettingsProvider.saveSoundNotificationEnabled(jEnableSoundNotification.isSelected());
+        if (jSoundVariant.getSelectedItem() != null) {
+            SettingsProvider.saveSoundVariant((String) jSoundVariant.getSelectedItem());
+        }
+        SettingsProvider.saveCustomSoundPath(jCustomSoundPath.getText());
+    }
+
+    private void jPlayPresetButtonActionPerformed(java.awt.event.ActionEvent evt) {
+        SoundNotificationPlayer.playPreset((String) jSoundVariant.getSelectedItem());
+    }
+
+    private void jPlayCustomButtonActionPerformed(java.awt.event.ActionEvent evt) {
+        String path = jCustomSoundPath.getText().trim();
+        if (!path.isEmpty()) {
+            SoundNotificationPlayer.playCustom(path);
+        }
     }
 
     boolean valid() {
@@ -191,13 +304,21 @@ final class BaseSettingsPanel extends javax.swing.JPanel {
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JFormattedTextField jBaseFontSize;
+    private javax.swing.JTextField jCustomSoundPath;
     private javax.swing.JComboBox<AIModelLink> jDefaultModel;
+    private javax.swing.JCheckBox jEnableSoundNotification;
     private javax.swing.JLabel jLabel1;
     private javax.swing.JLabel jLabel2;
     private javax.swing.JLabel jLabel3;
+    private javax.swing.JLabel jLabel4;
+    private javax.swing.JLabel jLabel5;
     private javax.swing.JPanel jPanel1;
     private javax.swing.JPanel jPanel2;
+    private javax.swing.JPanel jPanel3;
+    private javax.swing.JButton jPlayCustomButton;
+    private javax.swing.JButton jPlayPresetButton;
     private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JComboBox<String> jSoundVariant;
     private javax.swing.JTextArea jSystemMessage;
     private javax.swing.JButton jUpdateList;
     // End of variables declaration//GEN-END:variables

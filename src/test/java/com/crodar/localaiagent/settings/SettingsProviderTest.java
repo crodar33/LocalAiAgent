@@ -46,4 +46,34 @@ class SettingsProviderTest {
         assertThrows(IllegalArgumentException.class,
                 () -> SettingsProvider.saveBaseFontSize("14em"));
     }
+
+    @Test
+    void soundSettingsRoundTrip() {
+        boolean oldEnabled = SettingsProvider.isSoundNotificationEnabled();
+        String oldVariant = SettingsProvider.getSoundVariant();
+        String oldPath = SettingsProvider.getCustomSoundPath();
+        try {
+            SettingsProvider.saveSoundNotificationEnabled(true);
+            SettingsProvider.saveSoundVariant("Sound3");
+            SettingsProvider.saveCustomSoundPath("~/notification.wav");
+            assertTrue(SettingsProvider.isSoundNotificationEnabled());
+            assertEquals("Sound3", SettingsProvider.getSoundVariant());
+            assertEquals("~/notification.wav", SettingsProvider.getCustomSoundPath());
+            SettingsProvider.saveCustomSoundPath(null);
+            assertEquals("", SettingsProvider.getCustomSoundPath());
+        } finally {
+            SettingsProvider.saveSoundNotificationEnabled(oldEnabled);
+            SettingsProvider.saveSoundVariant(oldVariant);
+            SettingsProvider.saveCustomSoundPath(oldPath);
+        }
+    }
+
+    @Test
+    void soundSettingsHaveSafeDefaultsAndValidatePresets() {
+        assertFalse(SettingsProvider.DEFAULT_SOUND_NOTIFICATION_ENABLED);
+        assertEquals("Sound1", SettingsProvider.DEFAULT_SOUND_VARIANT);
+        assertThrows(IllegalArgumentException.class,
+                () -> SettingsProvider.saveSoundVariant("Unknown"));
+    }
+
 }

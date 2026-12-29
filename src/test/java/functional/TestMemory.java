@@ -47,8 +47,8 @@ public class TestMemory extends ForTest {
         public AtomicReference<Throwable> lastError = new AtomicReference<>();
 
         @Override
-        public void senUIUnLock() {
-            super.senUIUnLock();
+        public void sendUIUnLock() {
+            super.sendUIUnLock();
             lastMessage = aiProvider.getResults().response();
             responseReady.release();
         }

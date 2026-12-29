@@ -12,6 +12,7 @@ import com.crodar.localaiagent.service.projects.ProjectResource;
 import com.crodar.localaiagent.service.projects.RegisteredProject;
 import com.crodar.localaiagent.settings.AIModelLink;
 import com.crodar.localaiagent.settings.SettingsProvider;
+import com.crodar.localaiagent.service.sound.SoundNotificationPlayer;
 import java.awt.event.ItemEvent;
 import java.util.List;
 import java.util.Optional;
@@ -62,6 +63,7 @@ public class AgentControlTopComponent extends TopComponent {
     private static volatile AgentControlTopComponent lastOpenedAgent;
     protected Provider aiProvider;
     protected Provider aiProviderTmp;
+    private boolean completionNotificationPending;
 
     static {
         Platform.setImplicitExit(false);
@@ -279,6 +281,11 @@ public class AgentControlTopComponent extends TopComponent {
         jActionPanel.add(jAutoScroll, gridBagConstraints);
 
         org.openide.awt.Mnemonics.setLocalizedText(jStopButton, org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jStopButton.text")); // NOI18N
+        jStopButton.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                jStopButtonActionPerformed(evt);
+            }
+        });
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 2;
@@ -523,14 +530,41 @@ public class AgentControlTopComponent extends TopComponent {
         jRunButton.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text_running"));
     }
 
-    public void senUIUnLock() {
+    public void sendUIUnLock() {
         if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::senUIUnLock);
+            SwingUtilities.invokeLater(this::sendUIUnLock);
             return;
         }
+        unlockUi();
+        if (completionNotificationPending) {
+            completionNotificationPending = false;
+            playCompletionSound();
+        }
+        stopRendering();
+    }
+
+    private void unlockUi() {
         jRunButton.setEnabled(true);
         jRunButton.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text"));
-        stopRendering();
+        jSelectedModel.setEnabled(true);
+    }
+
+    private void playCompletionSound() {
+        if (!SettingsProvider.isSoundNotificationEnabled()) {
+            return;
+        }
+        String customSoundPath = SettingsProvider.getCustomSoundPath();
+        String soundVariant = SettingsProvider.getSoundVariant();
+        try {
+            if (customSoundPath != null && !customSoundPath.isBlank()) {
+                SoundNotificationPlayer.playCustomWithFallback(customSoundPath, soundVariant);
+            } else {
+                SoundNotificationPlayer.playPreset(soundVariant);
+            }
+        } catch (RuntimeException ex) {
+            Exceptions.printStackTrace(ex);
+            SoundNotificationPlayer.playPreset(SettingsProvider.DEFAULT_SOUND_VARIANT);
+        }
     }
 
     /**
@@ -622,10 +656,11 @@ public class AgentControlTopComponent extends TopComponent {
         // into chat history) belongs to the provider: this component only
         // passes the user text and UI callbacks. Grants stay in the registry
         // for the whole session and are not revoked on send.
+        completionNotificationPending = true;
         aiProvider.request(lastUserMessage, new Provider.UIUpdate() {
             @Override
-            public void senUIUnLock() {
-                AgentControlTopComponent.this.senUIUnLock();
+            public void sendUIUnLock() {
+                AgentControlTopComponent.this.sendUIUnLock();
             }
 
             @Override
@@ -680,6 +715,12 @@ public class AgentControlTopComponent extends TopComponent {
             aiProviderTmp.getToolProvider().setToolsEnabled(enabled);
         }
     }//GEN-LAST:event_jUseToolchainActionPerformed
+
+    private void jStopButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jStopButtonActionPerformed
+        completionNotificationPending = false;
+        stopRendering();
+        unlockUi();
+    }//GEN-LAST:event_jStopButtonActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JPanel JPanelUserUi;
