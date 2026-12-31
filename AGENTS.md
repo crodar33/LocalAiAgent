@@ -11,8 +11,8 @@ streaming results in a NetBeans TopComponent, and can operate on the open
 project through a set of "toolchain" tools (read files, write/update files,
 project operations).
 
-- Maven `nbm` packaging built with `nbm-maven-plugin`.
-- Java 21 (`maven.compiler.release=21`), UTF-8 source encoding.
+- NetBeans NBM packaging through the IDE.
+- Java 21, UTF-8 source encoding.
 - OpenIDE/NetBeans API version: `RELEASE320` (property `openide.version`).
 - Key libraries: langchain4j (1.24.1, OpenAI/Ollama connectors, JDK HTTP
   client), JavaFX 23 (WebView for rich rendering), commonmark (Markdown ->
@@ -26,36 +26,23 @@ project operations).
   acceptable — do not "fix" it. This policy applies to code, HTML templates,
   and pom.xml.
 
-## Build and Run Commands
+## Build and Run in the IDE
 
-Use the Maven wrapper (do not assume a system Maven install):
+Use the registered project's IDE actions:
 
-```bash
-# Full build (compiles, generates manifest, runs tests)
-./mvnw clean install          # Linux/macOS
-mvnw.cmd clean install        # Windows
-
-# Run tests only (JUnit 5; the "manual" group is excluded by default)
-./mvnw test
-
-# Launch a sandbox NetBeans IDE with the module installed
-./mvnw nbm:run-ide
-
-# Build a .nbm plugin archive
-./mvnw nbm:nbm
-```
+- Clean and build the project.
+- Run the test suite through the IDE; tests tagged `manual` are excluded by default.
+- Launch a sandbox NetBeans IDE with the module installed through the IDE.
+- Build a `.nbm` plugin archive through the IDE.
 
 Notes:
-- `pom.xml` defines `<excluded.groups>manual</excluded.groups>`; tests tagged
-  `manual` are skipped by `mvn test`.
-- There is no CI configuration in this repository; verify changes locally with
-  `./mvnw clean install`.
+- `pom.xml` defines `<excluded.groups>manual</excluded.groups>`.
+- There is no CI configuration in this repository; verify changes locally through the IDE.
 
 ## Repository Layout
 
 ```
-pom.xml                         Maven build, dependency versions in <properties>
-mvnw / mvnw.cmd / .mvn/         Maven wrapper
+pom.xml                         Project configuration and dependency versions
 src/main/java/...               Module source code
 src/main/nbm/manifest.mf        NetBeans module manifest (OpenIDE-Module headers)
 src/main/resources/             Bundle.properties, icons, HTML templates,
@@ -235,10 +222,25 @@ Package layout under `com.crodar.localaiagent`:
 - Within this sound-notification change, correct the sound setting identifier
   and the `sendUIUnLock` callback spelling, including `.form` and bundle keys.
   Do not perform an unrelated repository-wide typo cleanup.
-- IDE clean-and-build may not execute Maven `testCompile` or the full `install` lifecycle. Use the Maven wrapper `install` command for final verification, especially after renaming public callbacks or interfaces.
+- IDE clean-and-build may not execute the full test lifecycle. Use the IDE test action for final verification, especially after renaming public callbacks or interfaces.
 - If a custom sound cannot be decoded or played during agent completion
   (including unsupported formats, missing files, or unavailable audio lines),
   playback must fall back to the currently selected preset so completion does
   not remain silent. Settings previews must not use this fallback: they attempt
   only the custom sound. A fallback failure must not propagate to the UI.
 - Completion sound is requested before `stopRendering()` cancels the provider subscription. A synchronous playback-setup failure falls back to `Sound1` and must not prevent UI cleanup.
+
+## Request lifecycle state machine
+
+- The component has one active request lifecycle. A new request cannot be started until the previous request has completely finished and the component has returned to `IDLE`.
+- States are `IDLE`, `STARTING`, `RUNNING`, `COMPLETING`, `ERROR_FINISHING`, and `CANCELLING`.
+- `IDLE` waits for a user request. `STARTING` starts the request; after `aiProvider.request()` returns successfully, the component transitions to `RUNNING`.
+- `RUNNING` renders the accumulated provider buffers.
+- `COMPLETING` represents normal agent completion (`onComplete()`); play the completion sound when sound notifications are enabled.
+- `ERROR_FINISHING` represents an error or abnormal completion (`onError()` or a low-level backend timeout); handle/display the error and play the completion sound when sound notifications are enabled.
+- `CANCELLING` represents user-requested termination; cancel the request without playing a completion sound.
+- Finalization states perform cleanup and transition to `IDLE` via `RETURN_TO_IDLE` only after provider completion/cancellation and all request-related background work have finished or been cancelled.
+- `canReturnToIdle()` identifies states from which `RETURN_TO_IDLE` can be applied.
+- `requestStateTimer` is a non-blocking, EDT-based polling state machine. It periodically checks pending events and state and performs allowed transitions; it does not wait or block the EDT. One timer is sufficient for event processing and buffer rendering.
+- Provider callbacks must enqueue events for EDT processing; they must not directly change UI state.
+- There is no application-level request timeout. The agent may run for as long as required. A low-level backend timeout is handled as `ERROR_FINISHING`. Waiting for the user does not start an automatic timeout; the user can terminate the request through `CANCELLING`.

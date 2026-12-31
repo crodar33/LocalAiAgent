@@ -166,13 +166,12 @@ public class OpenAi extends Provider {
 
             public void onError(Throwable throwable) {
                 throwable.printStackTrace();
-                callback.setErrorMessage(throwable.getMessage());
-                callback.sendUIUnLock();
+                callback.onError(throwable.getMessage() == null ? throwable.toString() : throwable.getMessage());
             }
 
             @Override
             public void onComplete() {
-                callback.sendUIUnLock();
+                callback.onComplete();
             }
         });
     }

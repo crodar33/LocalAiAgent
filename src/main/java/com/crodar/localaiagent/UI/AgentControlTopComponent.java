@@ -3,6 +3,7 @@ package com.crodar.localaiagent.UI;
 import com.crodar.localaiagent.provider.Provider;
 import com.crodar.localaiagent.provider.ProviderRegistry;
 import com.crodar.localaiagent.service.ActionBridge;
+import com.crodar.localaiagent.service.RequestStateMachine;
 import com.crodar.localaiagent.service.EditorTab;
 import com.crodar.localaiagent.service.resources.ResourceRegistry;
 import com.crodar.localaiagent.service.resources.GrantedResource;
@@ -16,6 +17,8 @@ import com.crodar.localaiagent.service.sound.SoundNotificationPlayer;
 import java.awt.event.ItemEvent;
 import java.util.List;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import javax.swing.AbstractAction;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListModel;
@@ -49,7 +52,10 @@ public class AgentControlTopComponent extends TopComponent {
 
     private static final int USER_REQUEST_UNDO_LIMIT = 30;
     private final UndoManager userRequestUndoManager = new UndoManager();
-    protected final javax.swing.Timer renderTimer = new javax.swing.Timer(80, e -> flushBuffers());
+    protected final javax.swing.Timer requestStateTimer = new javax.swing.Timer(80, e -> processRequestState());
+    private final RequestStateMachine requestStateMachine = new RequestStateMachine();
+    private final Queue<RequestEvent> requestEvents = new ConcurrentLinkedQueue<>();
+    private String pendingErrorMessage = "";
     protected final AgentControlDnd dnd;
     protected final AgentControlResultRender resultRender;
     protected final ResourceRegistry resourceRegistry = new ResourceRegistry();
@@ -63,7 +69,8 @@ public class AgentControlTopComponent extends TopComponent {
     private static volatile AgentControlTopComponent lastOpenedAgent;
     protected Provider aiProvider;
     protected Provider aiProviderTmp;
-    private boolean completionNotificationPending;
+    private record RequestEvent(RequestStateMachine.Event type, String message) {
+    }
 
     static {
         Platform.setImplicitExit(false);
@@ -92,7 +99,7 @@ public class AgentControlTopComponent extends TopComponent {
         }
 
         initAiModel();
-        renderTimer.setCoalesce(true);
+        requestStateTimer.setCoalesce(true);
         dnd = new AgentControlDnd(new AgentControlDnd.DropHandler() {
             @Override
             public boolean addProject(Project project) {
@@ -107,6 +114,8 @@ public class AgentControlTopComponent extends TopComponent {
         resultRender = new AgentControlResultRender(jPanelWeb, ideActionBridge, dnd::install);
         jFilesPanel.setVisible(false);
         jLinkedProjectTitle.setVisible(false);
+        jStopButton.setEnabled(false);
+        requestStateTimer.start();
     }
 
     private void initUserRequestUndoManager() {
@@ -490,13 +499,14 @@ public class AgentControlTopComponent extends TopComponent {
             return;
         }
         aiProvider.resetBuffers();
-        renderTimer.start();
+        if (!requestStateTimer.isRunning()) {
+            requestStateTimer.start();
+        }
     }
 
     public void stopRendering() {
-        renderTimer.stop();
+        flushBuffers();
         if (aiProvider != null) {
-            flushBuffers();
             aiProvider.stopCommunication();
         }
     }
@@ -522,31 +532,120 @@ public class AgentControlTopComponent extends TopComponent {
     }
 
     public void sendUILock() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::sendUILock);
-            return;
-        }
+        requireEdt();
         jRunButton.setEnabled(false);
         jRunButton.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text_running"));
+        jSelectedModel.setEnabled(false);
+        jStopButton.setEnabled(true);
     }
 
     public void sendUIUnLock() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::sendUIUnLock);
+        requireEdt();
+        if (!requestStateMachine.canReturnToIdle()) {
             return;
         }
-        unlockUi();
-        if (completionNotificationPending) {
-            completionNotificationPending = false;
-            playCompletionSound();
+        try {
+            if (requestStateMachine.getState() == RequestStateMachine.State.ERROR_FINISHING
+                    && pendingErrorMessage != null && !pendingErrorMessage.isBlank()) {
+                resultRender.setErrorMessage(pendingErrorMessage);
+            }
+            if (requestStateMachine.getState() != RequestStateMachine.State.CANCELLING) {
+                playCompletionSound();
+            }
+            stopRendering();
+        } catch (RuntimeException ex) {
+            Exceptions.printStackTrace(ex);
+        } finally {
+            requestEvents.clear();
+            pendingErrorMessage = "";
+            requestStateMachine.transition(RequestStateMachine.Event.RETURN_TO_IDLE);
+            unlockUi();
         }
-        stopRendering();
     }
 
     private void unlockUi() {
         jRunButton.setEnabled(true);
         jRunButton.setText(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class, "AgentControlTopComponent.jRunButton.text"));
         jSelectedModel.setEnabled(true);
+        jStopButton.setEnabled(false);
+    }
+
+    private void processRequestState() {
+        requireEdt();
+
+        if (requestStateMachine.canReturnToIdle()) {
+            sendUIUnLock();
+        } else {
+            RequestEvent event = requestEvents.poll();
+            if (event != null) {
+                RequestStateMachine.State previous = requestStateMachine.getState();
+                RequestStateMachine.State next = requestStateMachine.transition(event.type());
+                if (next != previous) {
+                    switch (next) {
+                        case STARTING -> startAgent(event.message());
+                        case ERROR_FINISHING -> pendingErrorMessage = event.message();
+                        default -> {
+                            // Other transitions do not require additional setup.
+                        }
+                    }
+                }
+            }
+            if (requestStateMachine.getState() == RequestStateMachine.State.RUNNING) {
+                flushBuffers();
+            }
+        }
+    }
+
+    private void startAgent(String prompt) {
+        try {
+            if (aiProviderTmp != null) {
+                // The temporary provider uses the shared registries, so grants survive the swap.
+                aiProvider = aiProviderTmp;
+                aiProviderTmp = null;
+            }
+            if (aiProvider == null) {
+                throw new IllegalStateException("No agent provider is available");
+            }
+            pendingErrorMessage = "";
+            lastUserMessage = prompt;
+            resultRender.reserveRow(lastUserMessage);
+            startRendering();
+
+            Provider.ThinkLevelDisplay thinkLevel = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
+            aiProvider.getToolProvider().reloadFileFilters();
+            aiProvider.setReasoningEffort(thinkLevel == null ? null : thinkLevel.value());
+            aiProvider.request(lastUserMessage, new Provider.UIUpdate() {
+                @Override
+                public void onComplete() {
+                    enqueueRequestEvent(new RequestEvent(RequestStateMachine.Event.COMPLETED, ""));
+                }
+
+                @Override
+                public void onError(String message) {
+                    enqueueRequestEvent(new RequestEvent(RequestStateMachine.Event.FAILED, message));
+                }
+            });
+            requestStateMachine.transition(RequestStateMachine.Event.STARTED);
+            updateUiMessage("", "");
+        } catch (RuntimeException ex) {
+            pendingErrorMessage = errorMessage(ex);
+            requestStateMachine.transition(RequestStateMachine.Event.FAILED);
+            Exceptions.printStackTrace(ex);
+        }
+    }
+
+    private void enqueueRequestEvent(RequestEvent event) {
+        requestEvents.add(event);
+    }
+
+    private static void requireEdt() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            throw new IllegalStateException("UI request lifecycle methods must be called on the Swing EDT");
+        }
+    }
+
+    private static String errorMessage(Throwable throwable) {
+        return throwable.getMessage() == null ? throwable.toString() : throwable.getMessage();
     }
 
     private void playCompletionSound() {
@@ -628,48 +727,24 @@ public class AgentControlTopComponent extends TopComponent {
     }
 
     private void jRunButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRunButtonActionPerformed
-        if (jUserRequest.getText().isEmpty()) {
+        if (requestStateMachine.getState() != RequestStateMachine.State.IDLE || !jRunButton.isEnabled()) {
+            return;
+        }
+        String prompt = jUserRequest.getText();
+        if (prompt.isEmpty()) {
             resultRender.setErrorMessage(org.openide.util.NbBundle.getMessage(AgentControlTopComponent.class,
                     "AgentControlTopComponent.emptyPrompt"));
             return;
         }
-        if (aiProviderTmp != null) {
-            // aiProviderTmp was built with the shared resource registry,
-            // so grants survive the provider swap.
-            aiProvider = aiProviderTmp;
-            aiProviderTmp = null;
-        }
-        if (aiProvider == null) {
+        if (aiProvider == null && aiProviderTmp == null) {
             jRunButton.setEnabled(false);
             return;
         }
-        jSelectedModel.setEnabled(false);
         sendUILock();
-        lastUserMessage = jUserRequest.getText();
-        resultRender.reserveRow(lastUserMessage);
-        startRendering();
-
-        Provider.ThinkLevelDisplay thinkLevel = (Provider.ThinkLevelDisplay) jThinkLevel.getSelectedItem();
-        aiProvider.getToolProvider().reloadFileFilters();
-        aiProvider.setReasoningEffort(thinkLevel == null ? null : thinkLevel.value());
-        // Prompt building (including the granted-resource notice inserted
-        // into chat history) belongs to the provider: this component only
-        // passes the user text and UI callbacks. Grants stay in the registry
-        // for the whole session and are not revoked on send.
-        completionNotificationPending = true;
-        aiProvider.request(lastUserMessage, new Provider.UIUpdate() {
-            @Override
-            public void sendUIUnLock() {
-                AgentControlTopComponent.this.sendUIUnLock();
-            }
-
-            @Override
-            public void setErrorMessage(String m) {
-                AgentControlTopComponent.this.resultRender.setErrorMessage(m);
-            }
-        });
-
-        updateUiMessage("", "");
+        if (!requestStateTimer.isRunning()) {
+            requestStateTimer.start();
+        }
+        enqueueRequestEvent(new RequestEvent(RequestStateMachine.Event.START, prompt));
     }//GEN-LAST:event_jRunButtonActionPerformed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
@@ -717,9 +792,14 @@ public class AgentControlTopComponent extends TopComponent {
     }//GEN-LAST:event_jUseToolchainActionPerformed
 
     private void jStopButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jStopButtonActionPerformed
-        completionNotificationPending = false;
-        stopRendering();
-        unlockUi();
+        if (!jStopButton.isEnabled()) {
+            return;
+        }
+        jStopButton.setEnabled(false);
+        if (!requestStateTimer.isRunning()) {
+            requestStateTimer.start();
+        }
+        enqueueRequestEvent(new RequestEvent(RequestStateMachine.Event.USER_CANCELLED, ""));
     }//GEN-LAST:event_jStopButtonActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
@@ -767,6 +847,8 @@ public class AgentControlTopComponent extends TopComponent {
 
     @Override
     public void componentClosed() {
+        requestStateTimer.stop();
+        requestEvents.clear();
         stopRendering();
         resultRender.dispose();
         if (lastOpenedAgent == this) {
