@@ -13,6 +13,7 @@ import org.openide.util.Exceptions;
 final class ProvidersPanel extends javax.swing.JPanel {
 
     private final ProvidersOptionsPanelController controller;
+    private boolean loading;
     private static final Map<String, Class<? extends ProviderBase>> PROVIDER_BY_NAME = Map.ofEntries(
             Map.entry(ProviderOpenAi.PROVIDER_NAME, ProviderOpenAi.class),
             Map.entry(ProviderLlamaCpp.PROVIDER_NAME, ProviderLlamaCpp.class)
@@ -135,23 +136,39 @@ final class ProvidersPanel extends javax.swing.JPanel {
     }//GEN-LAST:event_jAddNewProviderButtonActionPerformed
 
     private void jProvidersListValueChanged(javax.swing.event.ListSelectionEvent evt) {//GEN-FIRST:event_jProvidersListValueChanged
-        try {
-            CardLayout cl = (CardLayout) jPanelRight.getLayout();
-            ProviderBase provider = jProvidersList.getSelectedValue();
-            cl.show(jPanelRight, provider.getUid());
-        } catch (Exception e) {
-            e.printStackTrace();
+        if (loading) {
+            return;
         }
+        showProvider(jProvidersList.getSelectedValue());
     }//GEN-LAST:event_jProvidersListValueChanged
 
-    private void jRemoveProviderMenuItemActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRemoveProviderMenuItemActionPerformed
+    private void showProvider(ProviderBase provider) {
+        if (provider == null) {
+            return;
+        }
+        String uid = provider.getUid();
+        if (uid == null) {
+            return;
+        }
         try {
-            ProviderBase provider = jProvidersList.getSelectedValue();
+            CardLayout cl = (CardLayout) jPanelRight.getLayout();
+            cl.show(jPanelRight, uid);
+        } catch (RuntimeException ex) {
+            Exceptions.printStackTrace(ex);
+        }
+    }
+
+    private void jRemoveProviderMenuItemActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jRemoveProviderMenuItemActionPerformed
+        ProviderBase provider = jProvidersList.getSelectedValue();
+        if (provider == null) {
+            return;
+        }
+        try {
             ((DefaultListModel<ProviderBase>) jProvidersList.getModel()).removeElement(provider);
             jPanelRight.remove(provider);
             controller.changed();
         } catch (Exception e) {
-            e.printStackTrace();
+            Exceptions.printStackTrace(e);
         }
     }//GEN-LAST:event_jRemoveProviderMenuItemActionPerformed
 
@@ -182,22 +199,37 @@ final class ProvidersPanel extends javax.swing.JPanel {
     }
 
     void load() {
-        if (jPanelRight.getComponentCount() > 1) {
-            for (int i = 1; i < jPanelRight.getComponentCount(); i++) {
-                jPanelRight.remove(i);
+        loading = true;
+        try {
+            for (int i = jPanelRight.getComponentCount() - 1; i >= 0; i--) {
+                if (jPanelRight.getComponent(i) != jLabel2) {
+                    jPanelRight.remove(i);
+                }
             }
+            DefaultListModel<ProviderBase> model = (DefaultListModel<ProviderBase>) jProvidersList.getModel();
+            model.clear();
+            JSONArray settingsList = (JSONArray) SettingsProvider.getProvidersSettings();
+            for (Object settingRow : settingsList) {
+                try {
+                    String type = (String) ((JSONObject) settingRow).get("type");
+                    ProviderBase providerPanel = getSettingProviderByName(type).getDeclaredConstructor(JSONObject.class).newInstance(settingRow);
+                    addProviderLocal(providerPanel);
+                } catch (NoSuchMethodException | SecurityException | InstantiationException | IllegalAccessException | IllegalArgumentException | InvocationTargetException ex) {
+                    Exceptions.printStackTrace(ex);
+                }
+            }
+            if (model.getSize() > 0) {
+                jProvidersList.setSelectedIndex(0);
+            }
+        } finally {
+            loading = false;
         }
-        DefaultListModel<ProviderBase> model = (DefaultListModel<ProviderBase>) jProvidersList.getModel();
-        model.clear();
-        JSONArray settingsList = (JSONArray) SettingsProvider.getProvidersSettings();
-        for (Object settingRow : settingsList) {
-            try {
-                String type = (String) ((JSONObject) settingRow).get("type");
-                ProviderBase providerPanel = getSettingProviderByName(type).getDeclaredConstructor(JSONObject.class).newInstance(settingRow);
-                addProviderLocal(providerPanel);
-            } catch (NoSuchMethodException | SecurityException | InstantiationException | IllegalAccessException | IllegalArgumentException | InvocationTargetException ex) {
-                Exceptions.printStackTrace(ex);
-            }
+        ProviderBase selected = jProvidersList.getSelectedValue();
+        if (selected != null) {
+            showProvider(selected);
+        } else {
+            CardLayout cl = (CardLayout) jPanelRight.getLayout();
+            cl.show(jPanelRight, "card2");
         }
     }
 

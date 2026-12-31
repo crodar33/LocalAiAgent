@@ -41,6 +41,19 @@
                             <id>org.netbeans.api:org-netbeans-libs-javafx</id>
                             <type>spec</type>
                         </dependency>
+
+                        <dependency>
+                            <id>org.netbeans.api:org-netbeans-modules-editor-completion</id>
+                            <type>spec</type>
+                        </dependency>
+                        <dependency>
+                            <id>org.netbeans.api:org-netbeans-modules-editor-mimelookup</id>
+                            <type>spec</type>
+                        </dependency>
+                        <dependency>
+                            <id>org.netbeans.api:org-netbeans-modules-csl-api</id>
+                            <type>spec</type>
+                        </dependency>
                     </moduleDependencies>
                     <publicPackages>
                         <publicPackage>javafx.**</publicPackage>
@@ -69,6 +82,7 @@
                 <version>3.2.5</version>
                 <configuration>
                     <excludedGroups>${excluded.groups}</excludedGroups>
+                    <argLine>--add-opens=java.base/java.net=ALL-UNNAMED</argLine>
                 </configuration>
             </plugin>
             <plugin>
@@ -263,14 +277,29 @@
             <version>${commonmark.version}</version>
         </dependency>
         <dependency>
-            <groupId>ch.qos.logback</groupId>
-            <artifactId>logback-classic</artifactId>
-            <version>1.5.23</version>
-        </dependency>
-        <dependency>
             <groupId>org.netbeans.api</groupId>
             <artifactId>org-netbeans-modules-java-source-base</artifactId>
             <version>${openide.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-netbeans-modules-editor-completion</artifactId>
+            <version>${openide.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-netbeans-modules-editor-mimelookup</artifactId>
+            <version>${openide.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-netbeans-modules-csl-api</artifactId>
+            <version>${openide.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <version>1.5.23</version>
         </dependency>
     </dependencies>
     <properties>

@@ -132,6 +132,30 @@ class ReadToolchainTest {
         assertEquals("hello", tools.readFile(path));
     }
 
+    @Test
+    void projectTreeHonorsDepthAndDefaultsToFour() throws Exception {
+        FileObject note = file("/project/one/two/three/four/five/note.txt", false, new byte[0]);
+        FileObject five = folder("/project/one/two/three/four/five", note);
+        FileObject four = folder("/project/one/two/three/four", five);
+        FileObject three = folder("/project/one/two/three", four);
+        FileObject two = folder("/project/one/two", three);
+        FileObject one = folder("/project/one", two);
+        FileObject root = folder("/project", one);
+
+        ResourceRegistry resources = new ResourceRegistry();
+        resources.grant(root);
+        ReadToolchain tools = new ReadToolchain();
+        tools.setResourceRegistry(resources);
+        String path = resources.virtualRootOf(root);
+
+        assertEquals("project/\n", tools.projectTree(path, 0));
+        assertEquals("project/\n└── one/\n    └── two/\n", tools.projectTree(path, 2));
+        assertEquals(tools.projectTree(path, 4), tools.projectTree(path, null));
+        assertTrue(tools.projectTree(path, 4).contains("four/"));
+        assertFalse(tools.projectTree(path, 4).contains("five/"));
+        assertTrue(tools.projectTree(path, 5).contains("five/"));
+    }
+
     private static String grant(ResourceRegistry resources, FileObject file) {
         FileObject parent = mock(FileObject.class);
         when(parent.getPath()).thenReturn("/project");
@@ -140,6 +164,12 @@ class ReadToolchainTest {
         when(file.getParent()).thenReturn(parent);
         resources.grant(file);
         return ResourceRegistry.virtualPathOf(resources.grantedResources().get(0));
+    }
+
+    private static FileObject folder(String path, FileObject... children) throws Exception {
+        FileObject folder = file(path, true, new byte[0]);
+        when(folder.getChildren()).thenReturn(children);
+        return folder;
     }
 
     private static FileObject file(String path, boolean folder, byte[] bytes) throws Exception {

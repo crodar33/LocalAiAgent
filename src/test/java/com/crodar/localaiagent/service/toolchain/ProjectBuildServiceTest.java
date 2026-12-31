@@ -70,8 +70,9 @@ class ProjectBuildServiceTest {
     }
 
     @Test
-    void limitOutputKeepsLastKilobyte() {
-        String output = "x".repeat(1100) + "END";
+    void limitOutputKeepsLastFourKilobytes() {
+        assertEquals(4 * 1024, ProjectBuildService.OUTPUT_LIMIT_BYTES);
+        String output = "x".repeat(ProjectBuildService.OUTPUT_LIMIT_BYTES + 100) + "END";
         String result = ProjectBuildService.limitOutput(output);
         assertEquals(ProjectBuildService.OUTPUT_LIMIT_BYTES,
                 result.getBytes(StandardCharsets.UTF_8).length);

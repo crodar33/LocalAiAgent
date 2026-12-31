@@ -22,6 +22,8 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.function.Supplier;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
@@ -60,11 +62,9 @@ import org.openide.windows.WindowManager;
  */
 final class ProjectBuildService {
 
-    static final int OUTPUT_LIMIT_BYTES = 1024;
+    static final int OUTPUT_LIMIT_BYTES = 4 * 1024;
     private static final long COMPLETION_TIMEOUT_SECONDS = 120;
-    private static final String[] OUTPUT_COMPONENT_IDS = {
-        "output", "OutputWindowTopComponent", "Output", "OutputWindow", "outputWindow", "OutputTab", "outputTab"
-    };
+    private static final String OUTPUT_COMPONENT_ID = "output";
 
     /**
      * Runs one standard NetBeans project command.
@@ -165,14 +165,16 @@ final class ProjectBuildService {
     }
 
     private static BuildResult result(Status status, OutputCapture capture, FileObject projectRoot, String error) {
+        String output = capture.text();
+        boolean outputAvailable = capture.isAvailable();
         String sanitizedError = error == null ? null : sanitize(error, projectRoot);
-        if (!capture.isAvailable()) {
+        if (!outputAvailable) {
             String outputError = "Build output is unavailable from the NetBeans Output Window";
             sanitizedError = sanitizedError == null
                     ? outputError : sanitizedError + "; " + outputError;
         }
-        String output = limitOutput(sanitize(capture.text(), projectRoot));
-        return new BuildResult(status, output, capture.isAvailable(), sanitizedError);
+        String boundedOutput = limitOutput(sanitize(output, projectRoot));
+        return new BuildResult(status, boundedOutput, outputAvailable, sanitizedError);
     }
 
     private static String errorMessage(Throwable error) {
@@ -270,7 +272,7 @@ final class ProjectBuildService {
     }
 
     /**
-     * Returns at most the last 1 KB of UTF-8 output without splitting a UTF-8
+     * Returns at most the last 4 KB of UTF-8 output without splitting a UTF-8
      * character at the truncation boundary.
      *
      * @param output output to limit
@@ -304,23 +306,162 @@ final class ProjectBuildService {
     }
 
     /**
-     * Captures text inserted into the NetBeans Output Window document during a
-     * build. If the document is cleared, the current document text is used.
+     * Captures text inserted into NetBeans Output Window documents during a
+     * build. Output tabs can be created or replaced while a build runs, so
+     * documents are rediscovered when the result is read.
      */
     private static final class OutputCapture implements AutoCloseable {
 
-        private final Document document;
-        private final int initialLength;
-        private final StringBuilder inserted = new StringBuilder();
-        private final DocumentListener listener;
-        private volatile boolean removed;
+        private final List<DocumentCapture> captures = new ArrayList<>();
+        private volatile boolean available;
 
-        private OutputCapture(Document document) {
-            this.document = document;
-            this.initialLength = document == null ? 0 : document.getLength();
-            if (document == null) {
-                this.listener = null;
-            } else {
+        private OutputCapture(List<DocumentCapture> captures) {
+            this.captures.addAll(captures);
+            this.available = !captures.isEmpty();
+        }
+
+        private static OutputCapture open() {
+            try {
+                return callOnEdt(OutputCapture::openOnEdt);
+            } catch (RuntimeException ex) {
+                return new OutputCapture(List.of());
+            }
+        }
+
+        private static OutputCapture openOnEdt() {
+            List<DocumentCapture> result = new ArrayList<>();
+            for (Document document : findOutputDocuments()) {
+                result.add(new DocumentCapture(document, false));
+            }
+            return new OutputCapture(result);
+        }
+
+        private static List<Document> findOutputDocuments() {
+            Set<Document> documents = new LinkedHashSet<>();
+            try {
+                WindowManager manager = WindowManager.getDefault();
+                if (manager != null) {
+                    TopComponent component = manager.findTopComponent(OUTPUT_COMPONENT_ID);
+                    findDocuments(component, documents);
+                }
+            } catch (RuntimeException ex) {
+                // Output capture is optional; keep documents found so far.
+            }
+            return new ArrayList<>(documents);
+        }
+
+        private static void findDocuments(Component component, Set<Document> documents) {
+            if (component == null) {
+                return;
+            }
+            if (component instanceof JTextComponent textComponent) {
+                Document document = textComponent.getDocument();
+                if (document != null) {
+                    documents.add(document);
+                }
+            }
+            if (component instanceof Container container) {
+                for (Component child : container.getComponents()) {
+                    findDocuments(child, documents);
+                }
+            }
+        }
+
+        private DocumentCapture findCapture(Document document) {
+            for (DocumentCapture capture : captures) {
+                if (capture.document == document) {
+                    return capture;
+                }
+            }
+            return null;
+        }
+
+        private boolean isAvailable() {
+            return available;
+        }
+
+        private String text() {
+            try {
+                return callOnEdt(this::readTextOnEdt);
+            } catch (RuntimeException ex) {
+                return insertedText();
+            }
+        }
+
+        private String readTextOnEdt() {
+            List<Document> documents = findOutputDocuments();
+            List<DocumentCapture> current = new ArrayList<>();
+            for (Document document : documents) {
+                DocumentCapture capture = findCapture(document);
+                if (capture == null) {
+                    capture = new DocumentCapture(document, true);
+                    captures.add(capture);
+                }
+                current.add(capture);
+            }
+            if (current.isEmpty()) {
+                String inserted = insertedText();
+                available = !inserted.isEmpty();
+                return inserted;
+            }
+            available = !current.isEmpty();
+
+            String bestText = "";
+            int bestScore = -1;
+            for (DocumentCapture capture : current) {
+                String text = capture.readText();
+                int score = capture.newDocument ? 2
+                        : (!text.isEmpty() || capture.removed ? 1 : 0);
+                if (score > bestScore
+                        || (score == bestScore && text.length() > bestText.length())) {
+                    bestText = text;
+                    bestScore = score;
+                }
+            }
+            return bestText;
+        }
+
+        private String insertedText() {
+            StringBuilder fallback = new StringBuilder();
+            for (DocumentCapture capture : captures) {
+                synchronized (capture.inserted) {
+                    fallback.append(capture.inserted);
+                }
+            }
+            return fallback.toString();
+        }
+
+        @Override
+        public void close() {
+            if (captures.isEmpty()) {
+                return;
+            }
+            try {
+                callOnEdt(() -> {
+                    for (DocumentCapture capture : captures) {
+                        capture.closeOnEdt();
+                    }
+                    return null;
+                });
+            } catch (RuntimeException ignored) {
+                // The document may already be disposed.
+            }
+        }
+
+        private static final class DocumentCapture {
+
+            private final Document document;
+            private final int initialLength;
+            private final boolean newDocument;
+            private final StringBuilder inserted = new StringBuilder();
+            private final DocumentListener listener;
+            private volatile boolean removed;
+
+            private DocumentCapture(Document document, boolean newDocument) {
+                this.document = document;
+                this.newDocument = newDocument;
+                this.initialLength = newDocument ? 0 : document.getLength();
+                this.removed = newDocument;
                 this.listener = new DocumentListener() {
                     @Override
                     public void insertUpdate(DocumentEvent event) {
@@ -346,98 +487,30 @@ final class ProjectBuildService {
                 };
                 document.addDocumentListener(listener);
             }
-        }
 
-        private static OutputCapture open() {
-            try {
-                return callOnEdt(OutputCapture::openOnEdt);
-            } catch (RuntimeException ex) {
-                return new OutputCapture(null);
-            }
-        }
-
-        private static OutputCapture openOnEdt() {
-            try {
-                WindowManager manager = WindowManager.getDefault();
-                if (manager == null) {
-                    return new OutputCapture(null);
-                }
-                for (String id : OUTPUT_COMPONENT_IDS) {
-                    TopComponent component = manager.findTopComponent(id);
-                    Document document = findDocument(component);
-                    if (document != null) {
-                        return new OutputCapture(document);
+            private String readText() {
+                try {
+                    String current = document.getText(0, document.getLength());
+                    if (removed || current.length() < initialLength) {
+                        return current;
                     }
+                    if (current.length() > initialLength) {
+                        return current.substring(initialLength);
+                    }
+                } catch (BadLocationException ignored) {
+                    // Use the listener buffer below.
                 }
-            } catch (RuntimeException ex) {
-                // Output capture is optional; the build result will report it.
-            }
-            return new OutputCapture(null);
-        }
-
-        private static Document findDocument(Component component) {
-            if (component instanceof JTextComponent textComponent) {
-                return textComponent.getDocument();
-            }
-            if (!(component instanceof Container container)) {
-                return null;
-            }
-            Document best = null;
-            for (Component child : container.getComponents()) {
-                Document candidate = findDocument(child);
-                if (candidate != null && (best == null || candidate.getLength() > best.getLength())) {
-                    best = candidate;
-                }
-            }
-            return best;
-        }
-
-        private boolean isAvailable() {
-            return document != null;
-        }
-
-        private String text() {
-            if (document == null) {
-                return "";
-            }
-            try {
-                return callOnEdt(this::readText);
-            } catch (RuntimeException ex) {
                 synchronized (inserted) {
                     return inserted.toString();
                 }
             }
-        }
 
-        private String readText() {
-            try {
-                String current = document.getText(0, document.getLength());
-                if (removed || current.length() < initialLength) {
-                    return current;
-                }
-                if (current.length() > initialLength) {
-                    return current.substring(initialLength);
-                }
-            } catch (BadLocationException ignored) {
-                // Use the listener buffer below.
-            }
-            synchronized (inserted) {
-                return inserted.toString();
-            }
-        }
-
-        @Override
-        public void close() {
-            if (document == null || listener == null) {
-                return;
-            }
-            try {
-                callOnEdt(() -> {
+            private void closeOnEdt() {
+                try {
                     document.removeDocumentListener(listener);
-                    return null;
-                });
-            } catch (RuntimeException ignored) {
-                // The document may already be disposed.
+                } catch (RuntimeException ignored) {
+                    // The document may already be disposed.
+                }
             }
         }
     }

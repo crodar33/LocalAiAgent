@@ -16,6 +16,8 @@
 package com.crodar.localaiagent.service.toolchain;
 
 import com.crodar.localaiagent.service.projects.RegisteredProject;
+import com.crodar.localaiagent.service.toolchain.ide.IdeDocumentationService;
+import com.crodar.localaiagent.service.toolchain.ide.IdeSearchService;
 import com.crodar.localaiagent.service.toolchain.validation.ScanOutcome;
 import com.crodar.localaiagent.service.toolchain.validation.SourceFileTypes;
 import com.crodar.localaiagent.service.toolchain.validation.ValidationService;
@@ -25,30 +27,29 @@ import org.netbeans.spi.project.ActionProvider;
 import org.openide.filesystems.FileObject;
 
 /**
- * Toolchain that validates files with the IDE parsing API. Uses the same
- * parsers that NetBeans uses for error highlighting, so the agent can check its
- * own changes without external compilers.
+ * Toolchain for IDE-backed project operations: builds, parser validation,
+ * full-text search, completion hints, and symbol documentation.
  *
- * <p>This class owns only the tool-facing part: path resolution, the project
- * scan root, and the access filters applied while walking the tree. The parsing
- * itself (strategy selection, embedded parsers, diagnostic formatting) lives in
- * the {@code validation} subpackage, reached through {@link ValidationService}.
- * Problems are reported as character offsets into the file (start/end), not line
- * numbers; files without a registered parser are reported as "not validated",
- * never as "valid".</p>
+ * <p>Path resolution and access filters stay in {@link AbstractToolchain}.
+ * Validation uses the {@code validation} subpackage; search and documentation
+ * use the {@code ide} subpackage. Validation problems are reported as character
+ * offsets into the file (start/end), not line numbers; files without a
+ * registered parser are reported as "not validated", never as "valid".</p>
  *
  * @author Danil
  */
 public class IdeToolchain extends AbstractToolchain {
 
     private final ProjectBuildService projectBuildService = new ProjectBuildService();
+    private final IdeSearchService ideSearchService = new IdeSearchService();
+    private final IdeDocumentationService ideDocumentationService = new IdeDocumentationService();
 
-    @Tool("Build a registered NetBeans project using the IDE's standard build action. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used. Returns the build status and at most the last 1 KB of output; absolute paths inside the target project are made relative")
+    @Tool("Build a registered NetBeans project using the IDE's standard build action. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used. Returns the build status and at most the last 4 KB of output; absolute paths inside the target project are made relative")
     public String buildProject(@P("safe project name/prefix returned by listProjects") String projectName) {
         return build(projectName, ActionProvider.COMMAND_BUILD, "build");
     }
 
-    @Tool("Clean and build a registered NetBeans project using the IDE's standard clean-and-build action. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used. Returns the build status and at most the last 1 KB of output; absolute paths inside the target project are made relative")
+    @Tool("Clean and build a registered NetBeans project using the IDE's standard clean-and-build action. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used. Returns the build status and at most the last 4 KB of output; absolute paths inside the target project are made relative")
     public String cleanAndBuildProject(@P("safe project name/prefix returned by listProjects") String projectName) {
         return build(projectName, ActionProvider.COMMAND_REBUILD, "clean-and-build");
     }
@@ -69,7 +70,7 @@ public class IdeToolchain extends AbstractToolchain {
         if (result.error() != null) {
             text.append("Error: ").append(result.error()).append('\n');
         }
-        text.append("Output (last 1 KB):\n");
+        text.append("Output (last 4 KB):\n");
         text.append(result.outputAvailable() ? result.output() : "Unavailable");
         return text.toString();
     }
@@ -101,6 +102,90 @@ public class IdeToolchain extends AbstractToolchain {
         return outcome.describe();
     }
 
+    @Tool("Search literal text in parser-supported project files. Matching is case-insensitive. Path may be {projectName}/relative/path, main-project-relative, or a granted virtual path (/tmp...); empty means the whole main project")
+    public String fullTextSearch(
+            @P("literal text to find") String query,
+            @P(value = "optional file or folder path: {projectName}/relative/path, main-project-relative, or granted /tmp... path; empty means the whole main project", defaultValue = "") String path,
+            @P(value = "maximum number of matches", defaultValue = "100") Integer maxResults,
+            @P(value = "maximum number of parser-supported files to search", defaultValue = "500") Integer maxFiles
+    ) {
+        if (query == null || query.isBlank()) {
+            return "Search query is empty";
+        }
+        SearchRoot root = resolveSearchRoot(path);
+        if (root.error() != null) {
+            return root.error();
+        }
+        try {
+            return ideSearchService.search(
+                    root.file(), query, positiveOrDefault(maxFiles, 500),
+                    positiveOrDefault(maxResults, 100), this::isSkippable).describe();
+        } catch (RuntimeException ex) {
+            return "IDE full-text search failed";
+        }
+    }
+
+//    @Tool("Return IDE completion hints and available documentation at a source position using the completion providers registered for the file's language. Supports source languages with NetBeans editor completion providers. Path may be {projectName}/relative/path, main-project-relative, or a granted virtual path (/tmp...)")
+//    public String ideCompletionAt(
+//            @P("path to source file") String path,
+//            @P("1-based line number") Long line,
+//            @P("1-based column number") Long column,
+//            @P(value = "maximum number of hints", defaultValue = "50") Integer maxItems
+//    ) {
+//        if (line == null || column == null || line < 1 || column < 1
+//                || line > Integer.MAX_VALUE || column > Integer.MAX_VALUE) {
+//            return "Invalid source position: line and column must be positive 32-bit values";
+//        }
+//        var result = resolveForOperations(path);
+//        if (result instanceof AbstractToolchain.PathResult.Err err) {
+//            return err.message();
+//        }
+//        FileObject file = ((AbstractToolchain.PathResult.Ok) result).file();
+//        if (file.isFolder()) {
+//            return "Path is a directory: " + path;
+//        }
+//        RegisteredProject owner = projectRegistry == null
+//                ? null : projectRegistry.findByPath(file).orElse(null);
+//        try {
+//            return ideDocumentationService.completionAt(
+//                    owner, file, line.intValue(), column.intValue(),
+//                    positiveOrDefault(maxItems, 50), this::isSkippable);
+//        } catch (RuntimeException | LinkageError ex) {
+//            return "IDE completion failed";
+//        }
+//    }
+//
+//    @Tool("Find symbol or class documentation in a registered project using the NetBeans CSL index. Supports all languages with CSL symbol indexes. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used")
+//    public String ideSymbolDocumentation(
+//            @P("safe project name/prefix returned by listProjects") String projectName,
+//            @P("symbol or class name to find") String symbol,
+//            @P(value = "maximum number of results", defaultValue = "50") Integer maxResults
+//    ) {
+//        if (projectName == null || projectName.isBlank()) {
+//            return "Project name is empty. Use a safe project name returned by listProjects";
+//        }
+//        if (symbol == null || symbol.isBlank()) {
+//            return "Symbol is empty";
+//        }
+//        if (projectRegistry == null) {
+//            return "No project is available. Add a project to the agent";
+//        }
+//        RegisteredProject project = projectRegistry.findBySafeName(projectName).orElse(null);
+//        if (project == null) {
+//            return "Project is not registered. Use a safe project name returned by listProjects";
+//        }
+//        try {
+//            return ideDocumentationService.symbolDocumentation(
+//                    project, symbol, positiveOrDefault(maxResults, 50), this::isSkippable);
+//        } catch (RuntimeException | LinkageError ex) {
+//            return "IDE symbol documentation lookup failed";
+//        }
+//    }
+
+    private static int positiveOrDefault(Integer value, int defaultValue) {
+        return value != null && value > 0 ? value : defaultValue;
+    }
+
     /**
      * Files and folders the project-wide scan never looks at: user-hidden
      * segments plus VCS and build output. Everything else (including the hidden
@@ -123,6 +208,10 @@ public class IdeToolchain extends AbstractToolchain {
      * on success
      */
     private record ScanRoot(FileObject folder, String error) {
+
+    }
+
+    private record SearchRoot(FileObject file, String error) {
 
     }
 
@@ -153,5 +242,27 @@ public class IdeToolchain extends AbstractToolchain {
             return new ScanRoot(null, "Path is not a folder: " + path);
         }
         return new ScanRoot(file, null);
+    }
+
+    /**
+     * Resolves a file or folder for full-text search. Unlike validation scans,
+     * a single file is a valid search root.
+     *
+     * @param path optional file or folder path
+     * @return resolved root, or the resolution error
+     */
+    private SearchRoot resolveSearchRoot(String path) {
+        if (path == null || path.isBlank()) {
+            var main = mainProject();
+            if (main.isEmpty()) {
+                return new SearchRoot(null, "No project is available. Add a project to the agent");
+            }
+            return new SearchRoot(main.get().projectRoot(), null);
+        }
+        var result = resolveForOperations(path);
+        if (result instanceof AbstractToolchain.PathResult.Err err) {
+            return new SearchRoot(null, err.message());
+        }
+        return new SearchRoot(((AbstractToolchain.PathResult.Ok) result).file(), null);
     }
 }

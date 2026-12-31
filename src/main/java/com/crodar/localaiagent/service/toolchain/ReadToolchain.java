@@ -52,6 +52,8 @@ public class ReadToolchain extends AbstractToolchain {
             "path may be {projectName}/relative/path of an available project, "
             + "relative to the main project, or a granted virtual path (/tmp...)";
 
+    private static final int DEFAULT_TREE_DEPTH = 4;
+
     private final FileTypeService fileTypeService = new FileTypeService();
     private Supplier<MediaCapabilities> capabilitiesSupplier = MediaCapabilities::unknown;
 
@@ -81,16 +83,18 @@ public class ReadToolchain extends AbstractToolchain {
         return file;
     }
 
-    @Tool("Return file structure of a project. Optional path parameter limits the tree to a subfolder ({projectName}/..., main-project-relative, or a granted virtual resource /tmp...). Empty means the whole main project")
+    @Tool("Return file structure of a project. Optional path parameter limits the tree to a subfolder ({projectName}/..., main-project-relative, or a granted virtual resource /tmp...). Empty means the whole main project. Optional depth parameter limits descendants below the root; 0 shows only the root and the default is 4")
     public String projectTree(
-            @P(value = "optional path: {projectName}/relative folder, main-project-relative folder or granted /tmp... path; empty means the whole main project", defaultValue = "") String path
+            @P(value = "optional path: {projectName}/relative folder, main-project-relative folder or granted /tmp... path; empty means the whole main project", defaultValue = "") String path,
+            @P(value = "maximum depth below the root; 0 shows only the root", defaultValue = "4") Integer depth
     ) {
+        int maxDepth = depth != null && depth >= 0 ? depth : DEFAULT_TREE_DEPTH;
         if (path == null || path.isBlank()) {
             Optional<RegisteredProject> main = mainProject();
             if (main.isEmpty()) {
                 return "No project is available. Add a project to the agent";
             }
-            return buildTreeFor(main.get().projectRoot());
+            return buildTreeFor(main.get().projectRoot(), maxDepth);
         }
 
         // resolveForOperations handles granted virtual paths, project-prefixed
@@ -103,17 +107,21 @@ public class ReadToolchain extends AbstractToolchain {
         if (!target.isFolder()) {
             return "Path is not a folder: " + path;
         }
-        return buildTreeFor(target);
+        return buildTreeFor(target, maxDepth);
     }
 
-    private String buildTreeFor(FileObject root) {
+    private String buildTreeFor(FileObject root, int maxDepth) {
         StringBuilder sb = new StringBuilder();
         sb.append(root.getNameExt()).append("/\n");
-        buildChildren(root, sb, "");
+        buildChildren(root, sb, "", 0, maxDepth);
         return sb.toString();
     }
 
-    private void buildChildren(FileObject parent, StringBuilder sb, String indent) {
+    private void buildChildren(FileObject parent, StringBuilder sb, String indent,
+            int currentDepth, int maxDepth) {
+        if (currentDepth >= maxDepth) {
+            return;
+        }
         FileObject[] children = parent.getChildren();
         Arrays.sort(children, Comparator
                 .comparing((FileObject fo) -> !fo.isFolder())
@@ -134,7 +142,7 @@ public class ReadToolchain extends AbstractToolchain {
 
             if (child.isFolder()) {
                 String childIndent = indent + (isLast ? "    " : "│   ");
-                buildChildren(child, sb, childIndent);
+                buildChildren(child, sb, childIndent, currentDepth + 1, maxDepth);
             }
         }
     }
