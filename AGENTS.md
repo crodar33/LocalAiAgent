@@ -14,7 +14,7 @@ project operations).
 - NetBeans NBM packaging through the IDE.
 - Java 21, UTF-8 source encoding.
 - OpenIDE/NetBeans API version: `RELEASE320` (property `openide.version`).
-- Key libraries: langchain4j (1.24.1, OpenAI/Ollama connectors, JDK HTTP
+- Key libraries: langchain4j (1.26.0, OpenAI/Ollama connectors, JDK HTTP
   client), JavaFX 23 (WebView for rich rendering), commonmark (Markdown ->
   HTML), logback, NetBeans Options API.
 - **All code, identifiers, comments, Javadoc, commit messages, and user-facing
@@ -124,9 +124,24 @@ Package layout under `com.crodar.localaiagent`:
 - Image and PDF readers create typed multimodal `ToolExecutionResult` payloads
   (`ImageContent` and `PdfFileContent`). DOC, DOCX, ODT, and RTF return explicit
   unsupported metadata because this transport has no generic `DocumentContent`.
-- `ToolExecutor` in langchain4j 1.24.1 is text-only. `MediaResultRegistry` and the providers' `AfterToolExecutionEvent` adapter deliver typed payloads as separate multimodal `UserMessage` instances; never stringify media payloads. Audio/video readers remain explicit stubs.
+- `ToolExecutor` in langchain4j 1.26.0 is text-only. `MediaResultRegistry` and the providers' `AfterToolExecutionEvent` adapter deliver typed payloads as separate multimodal `UserMessage` instances; never stringify media payloads. Audio/video readers remain explicit stubs.
 - After changing filter semantics, remember `reloadFileFilters()` re-reads
   settings from `SettingsProvider`.
+
+### IDE completion tools
+- `ideCompletionAt` opens the source document, resolves Java sources to
+  `JavaSource.Phase.RESOLVED`, and queries providers registered for the
+  document MIME type.
+- NetBeans completion tasks can be asynchronous (`AsyncCompletionTask`).
+  Create and query tasks on the EDT, but wait for the result set's own
+  `isFinished()` state on a worker thread with a bounded timeout. Never call
+  `finish()` manually: the completion task owns result-set completion.
+- Keep completion output compact for model consumption: prefer the actual
+  insert prefix for names, convert HTML documentation/tooltips to plain text,
+  return only short excerpts, and omit empty documentation fields. The
+  default hint limit is 20; callers may request more explicitly.
+- Provider diagnostics must not expose absolute filesystem paths.
+
 
 ### UI
 - `AgentControlTopComponent` is the main window; chat output is rendered as
@@ -244,3 +259,15 @@ Package layout under `com.crodar.localaiagent`:
 - `requestStateTimer` is a non-blocking, EDT-based polling state machine. It periodically checks pending events and state and performs allowed transitions; it does not wait or block the EDT. One timer is sufficient for event processing and buffer rendering.
 - Provider callbacks must enqueue events for EDT processing; they must not directly change UI state.
 - There is no application-level request timeout. The agent may run for as long as required. A low-level backend timeout is handled as `ERROR_FINISHING`. Waiting for the user does not start an automatic timeout; the user can terminate the request through `CANCELLING`.
+
+## Symbol metadata and Javadoc tools
+
+- Symbol metadata and Javadoc retrieval are separate tool contracts.
+- `ideSymbolInfo` returns symbol/type metadata: names, context, and safe source
+  paths. Its result does not contain a `Documentation` field.
+- `ideSymbolJavadoc` is a separate documentation tool. It returns documentation
+  text only when it can be read from actual project sources, dependency source
+  artifacts, or JDK source archives.
+- External JDK symbols are supported through real JDK source artifacts when
+  available. Documentation must never be invented; if no source artifact is
+  available, the tool returns an explicit unavailable message.

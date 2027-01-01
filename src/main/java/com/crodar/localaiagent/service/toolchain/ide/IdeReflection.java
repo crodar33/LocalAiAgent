@@ -66,6 +66,28 @@ final class IdeReflection {
     }
 
     /**
+     * Loads a class through the class loader of an anchor class.
+     *
+     * @param className fully qualified class name
+     * @param anchor class whose loader can see the requested class
+     * @return loaded class
+     * @throws ClassNotFoundException if the class cannot be loaded
+     */
+    static Class<?> load(String className, Class<?> anchor) throws ClassNotFoundException {
+        if (anchor != null) {
+            ClassLoader anchorLoader = anchor.getClassLoader();
+            if (anchorLoader != null) {
+                try {
+                    return Class.forName(className, true, anchorLoader);
+                } catch (ClassNotFoundException ignored) {
+                    // Fall back to the regular loaders below.
+                }
+            }
+        }
+        return load(className);
+    }
+
+    /**
      * Invokes a static method on a public API type.
      *
      * @param type API class
@@ -108,7 +130,7 @@ final class IdeReflection {
         Object[] arguments = args == null ? new Object[0] : args;
         Exception lastFailure = null;
         for (Method method : type.getMethods()) {
-            if (!method.getName().equals(name) || method.getParameterCount() != arguments.length) {
+            if (!method.getName().equals(name) || !parametersMatch(method, arguments)) {
                 continue;
             }
             if (target == null && !Modifier.isStatic(method.getModifiers())) {
@@ -124,5 +146,58 @@ final class IdeReflection {
             throw lastFailure;
         }
         throw new NoSuchMethodException(type.getName() + "." + name);
+    }
+
+    private static boolean parametersMatch(Method method, Object[] arguments) {
+        Class<?>[] parameterTypes = method.getParameterTypes();
+        if (parameterTypes.length != arguments.length) {
+            return false;
+        }
+        for (int i = 0; i < parameterTypes.length; i++) {
+            Class<?> parameterType = parameterTypes[i];
+            Object argument = arguments[i];
+            if (argument == null) {
+                if (parameterType.isPrimitive()) {
+                    return false;
+                }
+                continue;
+            }
+            if (parameterType.isPrimitive()) {
+                if (!primitiveWrapper(parameterType).isInstance(argument)) {
+                    return false;
+                }
+            } else if (!parameterType.isInstance(argument)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Class<?> primitiveWrapper(Class<?> type) {
+        if (type == int.class) {
+            return Integer.class;
+        }
+        if (type == long.class) {
+            return Long.class;
+        }
+        if (type == boolean.class) {
+            return Boolean.class;
+        }
+        if (type == double.class) {
+            return Double.class;
+        }
+        if (type == float.class) {
+            return Float.class;
+        }
+        if (type == short.class) {
+            return Short.class;
+        }
+        if (type == byte.class) {
+            return Byte.class;
+        }
+        if (type == char.class) {
+            return Character.class;
+        }
+        return type;
     }
 }

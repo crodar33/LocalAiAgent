@@ -16,9 +16,16 @@
 package com.crodar.localaiagent.service.toolchain.ide;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import javax.swing.text.EditorKit;
+import javax.swing.JEditorPane;
 import javax.swing.text.PlainDocument;
+import javax.swing.text.StyledEditorKit;
 import org.junit.jupiter.api.Test;
+import org.openide.util.Lookup;
+import org.openide.util.lookup.Lookups;
 
 class IdeDocumentationServiceTest {
 
@@ -42,5 +49,63 @@ class IdeDocumentationServiceTest {
         assertEquals(-1, IdeDocumentationService.offsetForPosition(document, 1, 0));
         assertEquals(-1, IdeDocumentationService.offsetForPosition(document, 4, 1));
         assertEquals(-1, IdeDocumentationService.offsetForPosition(document, 3, 2));
+    }
+
+    @Test
+    void combinesMimeAndDefaultProviderLookupsWithoutDuplicates() {
+        String mimeProvider = new String("mime");
+        String defaultProvider = new String("default");
+        Lookup mimeLookup = Lookups.fixed(mimeProvider);
+        Lookup defaultLookup = Lookups.fixed(defaultProvider, mimeProvider);
+
+        IdeDocumentationService.ProviderDiscovery discovery =
+                IdeDocumentationService.discoverProviders(mimeLookup, defaultLookup, String.class);
+
+        assertEquals(2, discovery.providers().size());
+        assertEquals(0, discovery.lookupFailures());
+        assertTrue(discovery.providers().contains(mimeProvider));
+        assertTrue(discovery.providers().contains(defaultProvider));
+    }
+
+    @Test
+    void usesDefaultLookupWhenMimeLookupIsEmpty() {
+        Lookup defaultLookup = Lookups.fixed("default");
+
+        IdeDocumentationService.ProviderDiscovery discovery =
+                IdeDocumentationService.discoverProviders(
+                        Lookups.fixed(), defaultLookup, String.class);
+
+        assertEquals(1, discovery.providers().size());
+        assertEquals("default", discovery.providers().get(0));
+    }
+
+    @Test
+    void fallbackEditorUsesDocumentEditorKit() throws Exception {
+        PlainDocument document = new PlainDocument();
+        document.insertString(0, "System.out.", null);
+        EditorKit kit = new StyledEditorKit() {
+            @Override
+            public String getContentType() {
+                return "text/x-java";
+            }
+        };
+        document.putProperty("EditorKit", kit);
+
+        JEditorPane editor = (JEditorPane) IdeDocumentationService.createFallbackEditor(document, null, null);
+
+        assertSame(kit, editor.getEditorKit());
+        assertEquals("System.out.", editor.getDocument().getText(0, editor.getDocument().getLength()));
+    }
+
+    @Test
+    void convertsCompletionDocumentationToPlainText() {
+        String html = "<font><b>java.lang.Object</b></font>"
+                + "<pre>public final Class&lt;?&gt; getClass()</pre>"
+                + "<p>Returns the runtime class.</p>";
+
+        assertEquals("java.lang.Object public final Class<?> getClass() Returns the runtime class.",
+                IdeDocumentationService.plainText(html));
+        assertEquals("java.lang.Object",
+                IdeDocumentationService.plainText("java.&#x200B;lang.&#x200B;Object"));
     }
 }

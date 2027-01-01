@@ -54,6 +54,10 @@
                             <id>org.netbeans.api:org-netbeans-modules-csl-api</id>
                             <type>spec</type>
                         </dependency>
+                        <dependency>
+                            <id>org.netbeans.api:org-netbeans-modules-jumpto</id>
+                            <type>spec</type>
+                        </dependency>
                     </moduleDependencies>
                     <publicPackages>
                         <publicPackage>javafx.**</publicPackage>
@@ -297,6 +301,11 @@
             <version>${openide.version}</version>
         </dependency>
         <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-netbeans-modules-jumpto</artifactId>
+            <version>${openide.version}</version>
+        </dependency>
+        <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
             <version>1.5.23</version>
@@ -308,7 +317,7 @@
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <excluded.groups>manual</excluded.groups>
         <javafx.version>23.0.2</javafx.version>
-        <langchain4j.version>1.24.1</langchain4j.version>
+        <langchain4j.version>1.26.0</langchain4j.version>
         <commonmark.version>0.30.1</commonmark.version>
         <openide.version>RELEASE320</openide.version>
         <!-- Test scope: JUnit 5, Mockito (inline mock maker: static mocking),

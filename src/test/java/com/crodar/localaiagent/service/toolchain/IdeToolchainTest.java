@@ -15,6 +15,7 @@
  */
 package com.crodar.localaiagent.service.toolchain;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.langchain4j.agent.tool.Tool;
@@ -25,14 +26,15 @@ import org.junit.jupiter.api.Test;
 
 class IdeToolchainTest {
 
-//    @Test
-//    void exposesIdeSearchAndDocumentationTools() {
-//        Set<String> toolNames = Arrays.stream(IdeToolchain.class.getDeclaredMethods())
-//                .filter(method -> method.isAnnotationPresent(Tool.class))
-//                .map(method -> method.getName())
-//                .collect(Collectors.toSet());
-//
-//        assertTrue(toolNames.containsAll(Set.of(
-//                "fullTextSearch", "ideCompletionAt", "ideSymbolDocumentation")));
-//    }
+    @Test
+    void exposesIdeSearchAndDocumentationTools() {
+        Set<String> toolNames = Arrays.stream(IdeToolchain.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(Tool.class))
+                .map(method -> method.getName())
+                .collect(Collectors.toSet());
+
+        assertTrue(toolNames.containsAll(Set.of(
+                "fullTextSearch", "ideCompletionAt", "ideSymbolInfo", "ideSymbolJavadoc")));
+        assertFalse(toolNames.contains("ideSymbolDocumentation"));
+    }
 }

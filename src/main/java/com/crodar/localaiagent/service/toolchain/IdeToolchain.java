@@ -17,6 +17,7 @@ package com.crodar.localaiagent.service.toolchain;
 
 import com.crodar.localaiagent.service.projects.RegisteredProject;
 import com.crodar.localaiagent.service.toolchain.ide.IdeDocumentationService;
+import com.crodar.localaiagent.service.toolchain.ide.IdeJavadocService;
 import com.crodar.localaiagent.service.toolchain.ide.IdeSearchService;
 import com.crodar.localaiagent.service.toolchain.validation.ScanOutcome;
 import com.crodar.localaiagent.service.toolchain.validation.SourceFileTypes;
@@ -28,7 +29,7 @@ import org.openide.filesystems.FileObject;
 
 /**
  * Toolchain for IDE-backed project operations: builds, parser validation,
- * full-text search, completion hints, and symbol documentation.
+ * full-text search, completion hints, symbol metadata, and source documentation.
  *
  * <p>Path resolution and access filters stay in {@link AbstractToolchain}.
  * Validation uses the {@code validation} subpackage; search and documentation
@@ -43,6 +44,7 @@ public class IdeToolchain extends AbstractToolchain {
     private final ProjectBuildService projectBuildService = new ProjectBuildService();
     private final IdeSearchService ideSearchService = new IdeSearchService();
     private final IdeDocumentationService ideDocumentationService = new IdeDocumentationService();
+    private final IdeJavadocService ideJavadocService = new IdeJavadocService();
 
     @Tool("Build a registered NetBeans project using the IDE's standard build action. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used. Returns the build status and at most the last 4 KB of output; absolute paths inside the target project are made relative")
     public String buildProject(@P("safe project name/prefix returned by listProjects") String projectName) {
@@ -125,62 +127,89 @@ public class IdeToolchain extends AbstractToolchain {
         }
     }
 
-//    @Tool("Return IDE completion hints and available documentation at a source position using the completion providers registered for the file's language. Supports source languages with NetBeans editor completion providers. Path may be {projectName}/relative/path, main-project-relative, or a granted virtual path (/tmp...)")
-//    public String ideCompletionAt(
-//            @P("path to source file") String path,
-//            @P("1-based line number") Long line,
-//            @P("1-based column number") Long column,
-//            @P(value = "maximum number of hints", defaultValue = "50") Integer maxItems
-//    ) {
-//        if (line == null || column == null || line < 1 || column < 1
-//                || line > Integer.MAX_VALUE || column > Integer.MAX_VALUE) {
-//            return "Invalid source position: line and column must be positive 32-bit values";
-//        }
-//        var result = resolveForOperations(path);
-//        if (result instanceof AbstractToolchain.PathResult.Err err) {
-//            return err.message();
-//        }
-//        FileObject file = ((AbstractToolchain.PathResult.Ok) result).file();
-//        if (file.isFolder()) {
-//            return "Path is a directory: " + path;
-//        }
-//        RegisteredProject owner = projectRegistry == null
-//                ? null : projectRegistry.findByPath(file).orElse(null);
-//        try {
-//            return ideDocumentationService.completionAt(
-//                    owner, file, line.intValue(), column.intValue(),
-//                    positiveOrDefault(maxItems, 50), this::isSkippable);
-//        } catch (RuntimeException | LinkageError ex) {
-//            return "IDE completion failed";
-//        }
-//    }
-//
-//    @Tool("Find symbol or class documentation in a registered project using the NetBeans CSL index. Supports all languages with CSL symbol indexes. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used")
-//    public String ideSymbolDocumentation(
-//            @P("safe project name/prefix returned by listProjects") String projectName,
-//            @P("symbol or class name to find") String symbol,
-//            @P(value = "maximum number of results", defaultValue = "50") Integer maxResults
-//    ) {
-//        if (projectName == null || projectName.isBlank()) {
-//            return "Project name is empty. Use a safe project name returned by listProjects";
-//        }
-//        if (symbol == null || symbol.isBlank()) {
-//            return "Symbol is empty";
-//        }
-//        if (projectRegistry == null) {
-//            return "No project is available. Add a project to the agent";
-//        }
-//        RegisteredProject project = projectRegistry.findBySafeName(projectName).orElse(null);
-//        if (project == null) {
-//            return "Project is not registered. Use a safe project name returned by listProjects";
-//        }
-//        try {
-//            return ideDocumentationService.symbolDocumentation(
-//                    project, symbol, positiveOrDefault(maxResults, 50), this::isSkippable);
-//        } catch (RuntimeException | LinkageError ex) {
-//            return "IDE symbol documentation lookup failed";
-//        }
-//    }
+    @Tool("Return concise IDE completion hints at a source position using the completion providers registered for the file's language. Returns MIME type, registered/queried provider counts, provider classes, and distinguishes missing providers, missing tasks, provider failures, and providers that returned no candidates. Documentation and tooltips are short plain-text excerpts without HTML. Supports source languages with NetBeans editor completion providers. Path may be {projectName}/relative/path, main-project-relative, or a granted virtual path (/tmp...); use a project-prefixed path for a non-main project because unprefixed paths resolve in the main project")
+    public String ideCompletionAt(
+            @P("path to source file") String path,
+            @P("1-based line number") Long line,
+            @P("1-based column number") Long column,
+            @P(value = "maximum number of hints", defaultValue = "20") Integer maxItems
+    ) {
+        if (line == null || column == null || line < 1 || column < 1
+                || line > Integer.MAX_VALUE || column > Integer.MAX_VALUE) {
+            return "Invalid source position: line and column must be positive 32-bit values";
+        }
+        var result = resolveForOperations(path);
+        if (result instanceof AbstractToolchain.PathResult.Err err) {
+            return err.message();
+        }
+        FileObject file = ((AbstractToolchain.PathResult.Ok) result).file();
+        if (file.isFolder()) {
+            return "Path is a directory: " + path;
+        }
+        RegisteredProject owner = projectRegistry == null
+                ? null : projectRegistry.findByPath(file).orElse(null);
+        try {
+            return ideDocumentationService.completionAt(
+                    owner, file, line.intValue(), column.intValue(),
+                    positiveOrDefault(maxItems, 20), this::isSkippable);
+        } catch (RuntimeException | LinkageError ex) {
+            return "IDE completion failed";
+        }
+    }
+
+    @Tool("Find symbol or class information in a registered project using NetBeans Jumpto symbol and type providers. Returns source metadata only; Javadoc text is available through ideSymbolJavadoc. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used")
+    public String ideSymbolInfo(
+            @P("safe project name/prefix returned by listProjects") String projectName,
+            @P("symbol or class name to find") String symbol,
+            @P(value = "maximum number of results", defaultValue = "50") Integer maxResults
+    ) {
+        if (projectName == null || projectName.isBlank()) {
+            return "Project name is empty. Use a safe project name returned by listProjects";
+        }
+        if (symbol == null || symbol.isBlank()) {
+            return "Symbol is empty";
+        }
+        if (projectRegistry == null) {
+            return "No project is available. Add a project to the agent";
+        }
+        RegisteredProject project = projectRegistry.findBySafeName(projectName).orElse(null);
+        if (project == null) {
+            return "Project is not registered. Use a safe project name returned by listProjects";
+        }
+        try {
+            return ideDocumentationService.symbolInfo(
+                    project, symbol, positiveOrDefault(maxResults, 50), this::isSkippable);
+        } catch (RuntimeException | LinkageError ex) {
+            return "IDE symbol information lookup failed";
+        }
+    }
+
+    @Tool("Return Javadoc documentation for a symbol or class in a registered project. Documentation is read only from actual project sources, dependency source artifacts, or JDK source archives; unavailable documentation is reported explicitly and is never invented. projectName must be the safe project name/prefix returned by listProjects; no main-project fallback is used")
+    public String ideSymbolJavadoc(
+            @P("safe project name/prefix returned by listProjects") String projectName,
+            @P("fully qualified symbol or class name to find") String symbol,
+            @P(value = "maximum number of results", defaultValue = "50") Integer maxResults
+    ) {
+        if (projectName == null || projectName.isBlank()) {
+            return "Project name is empty. Use a safe project name returned by listProjects";
+        }
+        if (symbol == null || symbol.isBlank()) {
+            return "Symbol is empty";
+        }
+        if (projectRegistry == null) {
+            return "No project is available. Add a project to the agent";
+        }
+        RegisteredProject project = projectRegistry.findBySafeName(projectName).orElse(null);
+        if (project == null) {
+            return "Project is not registered. Use a safe project name returned by listProjects";
+        }
+        try {
+            return ideJavadocService.javadoc(
+                    project, symbol, positiveOrDefault(maxResults, 50), this::isSkippable);
+        } catch (RuntimeException | LinkageError ex) {
+            return "IDE Javadoc lookup failed";
+        }
+    }
 
     private static int positiveOrDefault(Integer value, int defaultValue) {
         return value != null && value > 0 ? value : defaultValue;

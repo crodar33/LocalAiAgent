@@ -41,8 +41,8 @@ public record ScanOutcome(int checked, int invalid, int notValidated, int noDiag
         if (entries.isEmpty() && notValidated == 0 && noDiagnostics == 0) {
             return "No invalid files found (checked %d source file(s))".formatted(checked);
         }
-        return "Checked %d source file(s), %d invalid, %d not validated (no parser ran),"
-                + " %d without diagnostics:\n%s".formatted(
+        return ("Checked %d source file(s), %d invalid, %d not validated (no parser ran),"
+                + " %d without diagnostics:\n%s").formatted(
                 checked, invalid, notValidated, noDiagnostics, String.join("\n", entries));
     }
 }

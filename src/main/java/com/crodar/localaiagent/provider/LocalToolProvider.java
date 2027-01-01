@@ -62,12 +62,13 @@ public class LocalToolProvider implements ToolProvider {
     }
 
     /**
-     * @param resourceRegistry shared registry of user-granted virtual resources;
-     *                         a private registry is created when null
-     * @param projectRegistry  shared registry of available projects; null
-     *                         means no projects are available
+     * @param resourceRegistry shared registry of user-granted virtual
+     * resources; a private registry is created when null
+     * @param projectRegistry shared registry of available projects; null means
+     * no projects are available
      */
     public LocalToolProvider(ResourceRegistry resourceRegistry, ProjectRegistry projectRegistry) {
+        Thread.currentThread().setContextClassLoader(this.getClass().getClassLoader());
         this.resourceRegistry = resourceRegistry != null ? resourceRegistry : new ResourceRegistry();
         this.projectRegistry = projectRegistry;
         toolList = List.of(new ReadToolchain(), new WriteUpdateToolchain(), new OperationalToolchain(),
